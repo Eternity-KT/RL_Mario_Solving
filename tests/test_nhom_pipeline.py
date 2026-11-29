@@ -148,6 +148,32 @@ def test_resume_restores_weights_step_and_lr_schedule(trained, tmp_path):
     assert names == ["step_000000096.pt", "step_000000128.pt"]
 
 
+def test_init_from_transfers_weights_and_restarts_step_count(trained, tmp_path):
+    """Transfer learning sang màn khác: chỉ lấy trọng số, đếm bước và lịch LR từ 0 (khác resume=)."""
+    from mario_ppo.train import train
+    ckpt = trained / "checkpoints" / "step_000000064.pt"
+    ck0 = torch.load(ckpt, weights_only=False)
+
+    run = train(_cfg(tmp_path / "transfer", level="1-2", init_from=str(ckpt), eval_episodes=0))
+    rows = _rows(run / "progress.csv")
+    assert [int(r["global_step"]) for r in rows] == [16, 32, 48, 64]  # huấn luyện đủ, không thoát ngay
+    cfg = OmegaConf.load(run / "config.yaml")
+    assert cfg.level == "1-2"
+    if cfg.algo.anneal_lr:
+        assert float(rows[0]["lr"]) == pytest.approx(cfg.algo.lr)  # LR bắt đầu lại từ đầu lịch
+
+    ck1 = torch.load(run / "checkpoints" / "step_000000064.pt", weights_only=False)
+    assert ck1["global_step"] == 64 and ck1["config"]["level"] == "1-2"
+
+    # Không huấn luyện bước nào: checkpoint bước 0 phải giữ nguyên trọng số nguồn (đã nạp, không khởi tạo ngẫu nhiên).
+    zero = train(_cfg(tmp_path / "zero", level="1-2", init_from=str(ckpt), eval_episodes=0,
+                      **{"algo.total_steps": 0}))
+    ck2 = torch.load(zero / "checkpoints" / "step_000000000.pt", weights_only=False)
+    assert ck2["global_step"] == 0
+    for k, v in ck0["model"].items():
+        assert torch.equal(ck2["model"][k], v), k
+
+
 def test_evaluate_is_reproducible_and_cli_writes_json(trained, tmp_path):
     from mario_ppo.evaluate import evaluate_checkpoint, main
     ckpt = trained / "checkpoints" / "step_000000064.pt"

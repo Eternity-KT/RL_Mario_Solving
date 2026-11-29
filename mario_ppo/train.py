@@ -4,6 +4,7 @@
     python -m mario_ppo.train level=1-4 algo.total_steps=8000000 # ghi đè bất kỳ khóa nào
     python -m mario_ppo.train --config configs/my.yaml seed=2
     python -m mario_ppo.train resume=runs/1-1/<run>/checkpoints/step_002000000.pt
+    python -m mario_ppo.train level=1-2 init_from=runs/1-1/<run>/checkpoints/step_005001216.pt  # transfer learning
 
 Kết quả trong run_dir (mặc định runs/<level>/<thời điểm>):
   config.yaml, progress.csv (một dòng mỗi lần cập nhật), evals.csv, checkpoints/step_*.pt, videos/step_*.mp4
@@ -95,6 +96,12 @@ def train(cfg):
         opt.load_state_dict(ck["optimizer"])
         global_step = ck["global_step"]
         print(f"resumed from {cfg.resume} at step {global_step}")
+    elif cfg.get("init_from"):
+        # Transfer learning: chỉ lấy trọng số mạng; optimizer mới, đếm bước từ 0 để lịch LR chạy đủ
+        # (resume= sẽ khôi phục global_step của màn cũ, khiến vòng lặp thoát ngay hoặc LR gần 0).
+        ck = torch.load(cfg.init_from, map_location=device, weights_only=False)
+        model.load_state_dict(ck["model"])
+        print(f"initialized weights from {cfg.init_from} (source step {ck.get('global_step')}); step reset to 0")
 
     progress, evals = _CSV(run / "progress.csv"), _CSV(run / "evals.csv")
     envs = _make_vec_env(env_cfg, cfg.level, a.num_envs, cfg.seed)

@@ -2,7 +2,7 @@
 #   .\scripts\train.ps1                                   # 1-1, 5M bước, tên run theo thời điểm
 #   .\scripts\train.ps1 -Name run1 -Steps 5000000
 #   .\scripts\train.ps1 -Name run2 -Extra env.max_no_progress_steps=200,algo.ent_coef=0.02
-#   .\scripts\train.ps1 -Level 1-2 -Name transfer -Resume runs/1-1/run1/checkpoints/step_003500000.pt
+#   .\scripts\train.ps1 -Level 1-2 -Name transfer -InitFrom runs/1-1/run1/checkpoints/step_005001216.pt  # transfer: chỉ lấy trọng số
 #   .\scripts\train.ps1 -Name run1 -Continue              # chạy tiếp từ checkpoint mới nhất của run1
 # Kết quả: runs/<Level>/<Name>/ (config.yaml, progress.csv, evals.csv, checkpoints/, videos/, train.log)
 param(
@@ -14,6 +14,7 @@ param(
     [int]$Seed = 1,
     [string]$Config = "configs/default.yaml",
     [string]$Resume = "",
+    [string]$InitFrom = "",   # transfer learning: chỉ nạp trọng số, đếm bước từ 0
     [switch]$Continue,
     [string[]]$Extra = @()     # ghi đè thêm dạng khóa=giá_trị
 )
@@ -42,7 +43,7 @@ if ($TorchThreads -le 0) {
 $args_ = @("-m", "mario_ppo.train", "--config", $Config, "level=$Level", "seed=$Seed", "run_dir=$runDir",
            "algo.num_envs=$NumEnvs", "torch_threads=$TorchThreads")
 if ($Steps -gt 0) { $args_ += "algo.total_steps=$Steps" }
-if ($Resume) { $args_ += "resume=$Resume" }
+if ($Resume) { $args_ += "resume=$Resume" } elseif ($InitFrom) { $args_ += "init_from=$InitFrom" }
 $args_ += $Extra
 
 New-Item -ItemType Directory -Force $runDir | Out-Null
