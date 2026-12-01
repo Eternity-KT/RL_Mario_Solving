@@ -28,9 +28,13 @@ $required = @(
     # thí nghiệm so sánh gamma = 0.99
     "runs/1-1/gamma099/config.yaml", "runs/1-1/gamma099/progress.csv", "runs/1-1/gamma099/evals.csv",
     "runs/1-1/gamma099/checkpoints/step_002002944.pt",
+    # 5-1, màn ngoài danh sách (điểm thưởng; transfer từ 1-1, 4M bước)
+    "runs/5-1/transfer/config.yaml", "runs/5-1/transfer/progress.csv", "runs/5-1/transfer/evals.csv",
+    "runs/5-1/transfer/checkpoints/step_004001792.pt",
     # đầu ra của evaluate.py (Mục 4)
     "results/man_1_1/ket-qua-1-1.json", "results/man_1_1/1-1.mp4",
     "results/man_1_2/ket-qua-1-2.json", "results/man_1_2/1-2.mp4",
+    "results/man_5_1/ket-qua-5-1.json", "results/man_5_1/5-1.mp4",
     "results/thi_nghiem_gamma/ket-qua-gamma099.json"
 )
 

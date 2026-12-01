@@ -1,0 +1,19 @@
+==============================================================================
+BÁO CÁO CHẨN ĐOÁN ĐỘNG HỌC HUẤN LUYỆN PPO — MÀN 5-1
+Thư mục nguồn: runs\5-1\transfer
+==============================================================================
+- Số lần cập nhật (dòng progress.csv): 1,954
+- Tiến độ bước tác tử               : 4,001,792 / 4,000,000 (100.0%)
+- Tốc độ SPS                        : TB = 110.5 | Trung vị = 110.5 | Cực đại = 112.5 | Cực tiểu = 84.0
+- Thời gian ước tính (theo SPS TB)  : Đã chạy ~10g 03p 44s | Còn lại ~0s | Tổng 4,000,000 bước ~10g 03p 28s
+- Đỉnh huấn luyện (recent-100)      : x_pos max = 3177.0 | flag_rate max = 1.000 | ep_return gần nhất = 103.87
+- Đánh giá định kỳ (evals.csv)      : 8 mốc | Tốt nhất tại bước 2,500,608: flag_rate = 1.00, mean x_pos = 3177.0 [ĐẠT NGƯỠNG VƯỢT MÀN (>= 0.8)]
+------------------------------------------------------------------------------
+CHẨN ĐOÁN CẢNH BÁO ĐỎ (MỤC 5.2 KẾ HOẠCH TỔNG THỂ):
+  [KHÔNG CÓ CẢNH BÁO ĐỎ] Các chỉ số x_pos, entropy và approx_kl đều nằm trong vùng an toàn.
+------------------------------------------------------------------------------
+NHẬN XÉT CHI TIẾT:
+  [OK - TIẾN TRIỂN X_POS] Sau 1,000,000 bước, x_pos TB = 2852.4 (cực đại: 3177.0), không ghi nhận kẹt ống nước kéo dài.
+  [OK - ENTROPY] Chính sách duy trì khám phá ổn định (khởi đầu: 0.778 / ln(7)=1.946 -> hiện tại: 0.531, không rớt dưới 0.1).
+  [OK - APPROX_KL] Bước cập nhật chính sách ổn định (TB: 0.0106, cực đại: 0.1897, tỉ lệ > 0.05: 0.5%, clipfrac TB: 0.0890).
+==============================================================================

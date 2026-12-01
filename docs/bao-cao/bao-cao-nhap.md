@@ -10,7 +10,7 @@
 
 ## Tóm tắt
 
-Nhóm tự cài đặt các thành phần cốt lõi của PPO kiểu actor–critic (wrapper tiền xử lý, mạng CNN hai đầu, GAE, mục tiêu cắt, vòng cập nhật nhiều epoch) và huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên môi trường `mo-supermario-v0`. Với cùng một cấu hình (γ = 0,9, λ = 0,95, ε = 0,2, 7 hành động `simple`, trọng số phần thưởng `[1; 1; 2; 0,05; 0,05]`), tác tử vượt màn 1-1 sau 5 triệu bước với `flag_rate` = 0,95 theo giao thức chấm (seed 2026, 20 lượt), và vượt màn thưởng 1-2 sau 4 triệu bước học chuyển giao từ checkpoint 1-1, cũng với `flag_rate` = 0,95. Thí nghiệm so sánh γ = 0,99 với γ = 0,9 trên 1-1 cho thấy γ lớn hơn làm tác tử đạt các ngưỡng tỉ lệ chạm cờ chậm hơn khoảng 130–260 nghìn bước và giữ entropy cao hơn, nhưng đến 1,5–2 triệu bước thì hai cấu hình gần như ngang nhau. Trong quá trình tích hợp, nhóm phát hiện và sửa một lỗi khi học chuyển giao bằng `resume=` (lịch tốc độ học bị kế thừa từ màn nguồn) bằng tùy chọn mới `init_from=`.
+Nhóm tự cài đặt các thành phần cốt lõi của PPO kiểu actor–critic (wrapper tiền xử lý, mạng CNN hai đầu, GAE, mục tiêu cắt, vòng cập nhật nhiều epoch) và huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên môi trường `mo-supermario-v0`. Với cùng một cấu hình (γ = 0,9, λ = 0,95, ε = 0,2, 7 hành động `simple`, trọng số phần thưởng `[1; 1; 2; 0,05; 0,05]`), tác tử vượt màn 1-1 sau 5 triệu bước với `flag_rate` = 0,95 theo giao thức chấm (seed 2026, 20 lượt), và vượt màn thưởng 1-2 sau 4 triệu bước học chuyển giao từ checkpoint 1-1, cũng với `flag_rate` = 0,95. Để lấy điểm thưởng, nhóm huấn luyện thêm màn 5-1 (ngoài danh sách), học chuyển giao từ checkpoint 1-1 và bật cắt lượt khi Mario bị kẹt; sau 4 triệu bước tác tử đạt `flag_rate` = 0,90. Thí nghiệm so sánh γ = 0,99 với γ = 0,9 trên 1-1 cho thấy γ lớn hơn làm tác tử đạt các ngưỡng tỉ lệ chạm cờ chậm hơn khoảng 130–260 nghìn bước và giữ entropy cao hơn, nhưng đến 1,5–2 triệu bước thì hai cấu hình gần như ngang nhau. Trong quá trình tích hợp, nhóm phát hiện và sửa một lỗi khi học chuyển giao bằng `resume=` (lịch tốc độ học bị kế thừa từ màn nguồn) bằng tùy chọn mới `init_from=`.
 
 ---
 
@@ -86,18 +86,18 @@ Ba lần chạy dùng **chung một bộ siêu tham số thuật toán**, chỉ 
 
 **Bảng 2. Cấu hình cuối cùng.**
 
-| Tham số | 1-1 (`runs/1-1/run1`) | 1-2 (`runs/1-2/transfer`) | Thí nghiệm γ (`runs/1-1/gamma099`) |
-|---|---|---|---|
-| Khởi tạo | ngẫu nhiên | `init_from` = checkpoint 1-1 bước 5.001.216 | ngẫu nhiên |
-| Seed huấn luyện | 1 | 1 | 1 |
-| Số môi trường N × độ dài đoạn T | 16 × 256 = 4096 | **8** × 256 = 2048 | 16 × 256 = 4096 |
-| Mini-batch × epoch | 8 × 4 (512 mẫu/mini-batch) | 8 × 4 (256 mẫu/mini-batch) | 8 × 4 |
-| γ / λ | 0,9 / 0,95 | 0,9 / 0,95 | **0,99** / 0,95 |
-| Tốc độ học | 2,5·10⁻⁴, giảm tuyến tính về 0 | như 1-1 | như 1-1 (lịch theo 5 triệu bước) |
-| ε cắt / hệ số giá trị / hệ số entropy | 0,2 / 0,25 / 0,01 | như 1-1 | như 1-1 |
-| Cắt chuẩn gradient / chuẩn hóa lợi thế | 0,5 / có | như 1-1 | như 1-1 |
-| Môi trường | `simple` (7), skip 4, stack 4, 84×84, NOOP 0–30, chuẩn hóa phần thưởng | như 1-1 | như 1-1 |
-| Tổng số bước | 5.001.216 | 4.001.792 | 2.002.944 (dừng sớm) |
+| Tham số | 1-1 (`runs/1-1/run1`) | 1-2 (`runs/1-2/transfer`) | Thí nghiệm γ (`runs/1-1/gamma099`) | 5-1 (`runs/5-1/transfer`) |
+|---|---|---|---| --- |
+| Khởi tạo | ngẫu nhiên | `init_from` = checkpoint 1-1 bước 5.001.216 | ngẫu nhiên | `init_from` = checkpoint 1-1 bước 5.001.216 |
+| Seed huấn luyện | 1 | 1 | 1 | như 1-1 |
+| Số môi trường N × độ dài đoạn T | 16 × 256 = 4096 | **8** × 256 = 2048 | 16 × 256 = 4096 | **8** × 256 = 2048 |
+| Mini-batch × epoch | 8 × 4 (512 mẫu/mini-batch) | 8 × 4 (256 mẫu/mini-batch) | 8 × 4 | 8 × 4 (256 mẫu/mini-batch) |
+| γ / λ | 0,9 / 0,95 | 0,9 / 0,95 | **0,99** / 0,95 | như 1-1 |
+| Tốc độ học | 2,5·10⁻⁴, giảm tuyến tính về 0 | như 1-1 | như 1-1 (lịch theo 5 triệu bước) | như 1-1 |
+| ε cắt / hệ số giá trị / hệ số entropy | 0,2 / 0,25 / 0,01 | như 1-1 | như 1-1 | như 1-1 |
+| Cắt chuẩn gradient / chuẩn hóa lợi thế | 0,5 / có | như 1-1 | như 1-1 | như 1-1 |
+| Môi trường | `simple` (7), skip 4, stack 4, 84×84, NOOP 0–30, chuẩn hóa phần thưởng | như 1-1 | như 1-1 | như 1-1, **thêm cắt lượt khi kẹt 200 bước** (`env.max_no_progress_steps: 200`) |
+| Tổng số bước | 5.001.216 | 4.001.792 | 2.002.944 (dừng sớm) | 4.001.792 |
 
 **Bảng 3. Phần cứng, thời gian và tốc độ.**
 
@@ -106,6 +106,7 @@ Ba lần chạy dùng **chung một bộ siêu tham số thuật toán**, chỉ 
 | 1-1 run1 | Google Colab (GPU) | 16 | 774 | ≈ 1 giờ 48 phút cho 5 triệu bước |
 | 1-2 transfer | Kaggle (4 vCPU + GPU T4) | 8 | 120 | ≈ 9 giờ 14 phút cho 4 triệu bước |
 | γ = 0,99 | Kaggle (4 vCPU + GPU T4) | 16 | 125 | ≈ 4 giờ 27 phút cho 2 triệu bước |
+| 5-1 transfer | Kaggle (4 vCPU) | 8 | 113 | ≈ 9 giờ 53 phút cho 4 triệu bước |
 
 SPS trung bình = tổng số bước / tổng thời gian vòng lặp (giá trị `sps` ở dòng cuối `progress.csv`, đã gồm thời gian đánh giá định kỳ); thời gian là ước tính từ hai đại lượng này. Chi tiết: `results/bao_cao_so_lieu/thiet_lap_huan_luyen.md`.
 
@@ -139,7 +140,15 @@ Mọi đại lượng lấy từ `progress.csv`: `ep_return`, `x_pos` và `flag_
 
 > [CHÈN (tùy chọn, nếu còn chỗ): một câu so sánh với huấn luyện 1-2 từ đầu, nguồn: chưa có lần chạy đối chứng]. Hiện nhóm **không có** lần chạy 1-2 từ đầu, nên báo cáo không khẳng định học chuyển giao giúp tiết kiệm bao nhiêu bước.
 
-### 3.3. Kết quả theo giao thức chấm
+### 3.3. Màn 5-1, ngoài danh sách (học chuyển giao từ 1-1)
+
+![Hình 2b. Đường cong học 5-1](../../results/man_5_1/learning_curves_6_panel.png)
+
+*Hình 2b. Đường cong học trên 5-1 (4 triệu bước, khởi tạo từ checkpoint 1-1).*
+
+Màn 5-1 là màn trên mặt đất có nền trời và chướng ngại giống 1-1, nên nhóm chọn nó cho phần điểm thưởng và khởi tạo từ checkpoint 1-1 bằng `init_from`. Khác với 1-2, lần chạy này bật mẹo **cắt lượt khi Mario không tiến sang phải trong 200 bước** (`NoProgressTruncation`, chỉ dùng khi huấn luyện, Mục 3.4 của đề) để không tốn thời gian mô phỏng cho các lượt bị kẹt. Tác tử tiến nhanh lúc đầu (x trung bình khoảng 2060 sau 0,5 triệu bước), rồi chững lại quanh x ≈ 2000 đến khoảng 1 triệu bước. Sau đó `flag_rate` khi huấn luyện lần đầu đạt 0,5 / 0,8 / 0,9 tại 1,31 / 1,92 / 2,36 triệu bước và kết thúc ở 0,96. Khác với 1-2, entropy chỉ tăng nhẹ (từ 0,78 lên tối đa khoảng 0,99) rồi giảm về khoảng 0,53: chính sách từ 1-1 phù hợp với 5-1 hơn nên không phải khám phá lại nhiều. Không có cảnh báo nào trong báo cáo chẩn đoán (`results/man_5_1/diagnostics_report.txt`).
+
+### 3.4. Kết quả theo giao thức chấm
 
 **Bảng 4. Đánh giá theo Mục 4 của đề (20 lượt, seed 2026, `--max-steps` 3000).**
 
@@ -147,8 +156,9 @@ Mọi đại lượng lấy từ `progress.csv`: `ep_return`, `x_pos` và `flag_
 |---|---|---|---|---|---|
 | 1-1 | `runs/1-1/run1/.../step_005001216.pt` | **0,95** (19/20) | 3093,75 | lượt 20: x = 1816 | 1,00 (20/20) |
 | 1-2 | `runs/1-2/transfer/.../step_004001792.pt` | **0,95** (19/20) | 3130,45 | lượt 3: x = 2550 | 0,95 (cùng lượt thất bại) |
+| 5-1 (điểm thưởng) | `runs/5-1/transfer/.../step_004001792.pt` | **0,90** (18/20) | 3104,70 | lượt 5: x = 2914; lượt 20: x = 1994 | 0,90 (trùng từng lượt) |
 
-Nguồn: `results/man_1_1/ket-qua-1-1.json`, `ket-qua-1-1-recheck.json`, `results/man_1_2/ket-qua-1-2.json`, `ket-qua-1-2-recheck.json`. Cả hai màn đều vượt ngưỡng 0,8. Kết quả 1-1 khác nhau giữa hai máy (0,95 so với 1,00) dù cùng seed: `evaluate.py` lấy mẫu hành động ngẫu nhiên từ chính sách, và sai khác số thực rất nhỏ giữa phần cứng hoặc thư viện có thể đổi một hành động được lấy mẫu, làm cả quỹ đạo phía sau tách ra. Số lượt chạm cờ vì thế có thể lệch ±1 lượt giữa các máy. `> [CHÈN: tên máy/phiên bản torch của hai lần đánh giá, nguồn: người chạy recheck]`
+Nguồn: `results/man_1_1/ket-qua-1-1.json`, `ket-qua-1-1-recheck.json`, `results/man_1_2/ket-qua-1-2.json`, `ket-qua-1-2-recheck.json`, `results/man_5_1/ket-qua-5-1.json`, `ket-qua-5-1-recheck.json`. Cả ba màn đều vượt ngưỡng 0,8. Kết quả 1-1 khác nhau giữa hai máy (0,95 so với 1,00) dù cùng seed: `evaluate.py` lấy mẫu hành động ngẫu nhiên từ chính sách, và sai khác số thực rất nhỏ giữa phần cứng hoặc thư viện có thể đổi một hành động được lấy mẫu, làm cả quỹ đạo phía sau tách ra. Số lượt chạm cờ vì thế có thể lệch ±1 lượt giữa các máy. `> [CHÈN: tên máy/phiên bản torch của hai lần đánh giá, nguồn: người chạy recheck]`
 
 ---
 
@@ -213,7 +223,7 @@ Môi trường không báo kẻ địch nào gây ra cái chết, nên các nguy
 
 **Vì sao.** Ở 1-1, chính sách cuối hầu như chỉ còn thất bại ở vùng x ≈ 1790–1950, cùng một vùng đã gây khó từ giai đoạn đầu và quay lại trong đợt suy giảm quanh 3 triệu bước. Ở 1-2, vị trí x ≈ 960–980 là một "bức tường" thật sự: suốt hơn 1 triệu bước đầu, mọi lượt đánh giá đều dừng ở đó. Theo nhóm, nguyên nhân là chính sách chuyển giao từ 1-1 gần tất định và mang theo thói quen của màn trên mặt đất, trong khi đoạn này của 1-2 cần một chuỗi hành động khác, nên tác tử phải mất nhiều bước để entropy tăng lại và khám phá ra cách vượt (Mục 3.2). Ở cả hai màn, chính sách được đánh giá bằng **lấy mẫu ngẫu nhiên**, nên một lượt hiếm hoi chọn sai hành động ở đúng chỗ nguy hiểm vẫn đủ để thua. Đây là nguồn gốc của 1/20 lượt thất bại còn lại.
 
-**Nhóm đã thử gì.** (i) NOOP ngẫu nhiên 0–30 bước khi huấn luyện để chính sách không học thuộc một nhịp thời gian; (ii) học chuyển giao cho 1-2 bằng `init_from` sau khi sửa lỗi `resume=`; (iii) chạy đủ lịch tốc độ học để chính sách ổn định lại sau đợt suy giảm ở 1-1; (iv) đã cài `NoProgressTruncation` để cắt lượt khi bị kẹt, nhưng chưa bật trong các lần chạy được báo cáo. `> [CHÈN: nếu nhóm đã thử thêm cách khác (đổi trọng số, bật cắt lượt, ...) thì ghi ở đây, nguồn: nhóm xác nhận]`
+**Nhóm đã thử gì.** (i) NOOP ngẫu nhiên 0–30 bước khi huấn luyện để chính sách không học thuộc một nhịp thời gian; (ii) học chuyển giao cho 1-2 bằng `init_from` sau khi sửa lỗi `resume=`; (iii) chạy đủ lịch tốc độ học để chính sách ổn định lại sau đợt suy giảm ở 1-1; (iv) cắt lượt khi Mario không tiến trong 200 bước (`NoProgressTruncation`): không bật ở 1-1 và 1-2, bật ở 5-1 để giảm thời gian mô phỏng lãng phí cho các lượt bị kẹt. `> [CHÈN: nếu nhóm đã thử thêm cách khác (đổi trọng số, bật cắt lượt, ...) thì ghi ở đây, nguồn: nhóm xác nhận]`
 
 ---
 

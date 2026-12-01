@@ -28,6 +28,8 @@ RUNS = [
      "hardware": "Kaggle: 4 vCPU + GPU T4; 8 môi trường, torch_threads=4"},
     {"name": "1-1 / gamma099 (thí nghiệm γ)", "dir": "runs/1-1/gamma099",
      "hardware": "Kaggle: 4 vCPU + GPU T4; 16 môi trường, torch_threads=4"},
+    {"name": "5-1 / transfer (màn ngoài danh sách, điểm thưởng)", "dir": "runs/5-1/transfer",
+     "hardware": "Kaggle: 4 vCPU; 8 môi trường, torch_threads=4"},
 ]
 
 # (khóa hiển thị, đường dẫn trong config)
