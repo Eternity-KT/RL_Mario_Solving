@@ -278,3 +278,50 @@ class NoProgressTruncation(gym.Wrapper):
                 self.steps_without_progress += 1
                 truncated = self.steps_without_progress >= self.max_steps
         return obs, reward, terminated, truncated, info
+
+
+class MazeLoopPenalty(gym.Wrapper):
+    """Chống "cày" thưởng x trong màn mê cung (4-4, 7-4, 8-4).
+
+    Khi Mario đi sai đường, trò chơi đưa Mario ngược về bên trái vài trăm pixel. Môi trường gốc bỏ qua
+    bước tụt x này (phần thưởng x bị cắt về 0 khi dx < -5), nên Mario có thể đi vòng mãi và được thưởng x
+    mỗi vòng. Wrapper này (chỉ dùng khi huấn luyện, đặt sau FrameSkip, trước ScalarizeReward):
+      - chỉ giữ phần thưởng x dương khi Mario vượt mốc x lớn nhất của lượt (đi lại đoạn cũ không được gì);
+      - khi x tụt hơn `loop_drop` pixel trong một bước (bị đưa ngược về), cộng phạt `-loop_penalty`
+        (đơn vị gốc, cùng thang với phạt chết -25) vào thành phần 'death', và đặt info["maze_loop"]=True.
+    """
+
+    X_INDEX, DEATH_INDEX = 0, 2
+
+    def __init__(self, env, loop_penalty=10.0, loop_drop=128):
+        super().__init__(env)
+        if loop_penalty < 0 or loop_drop <= 0:
+            raise ValueError("loop_penalty must be >= 0 and loop_drop > 0")
+        reward_space = getattr(env.unwrapped, "reward_space", None)
+        n_obj = reward_space.shape[0] if reward_space is not None else 5
+        self.penalty = -float(loop_penalty) * n_obj / 150.0  # cùng hệ số co giãn với DeathPenaltyFix
+        self.loop_drop = loop_drop
+        self.max_x = self.prev_x = None
+        self.loops = 0
+
+    def reset(self, **kwargs):
+        obs, info = self.env.reset(**kwargs)
+        self.max_x = self.prev_x = info.get("x_pos")
+        self.loops = 0
+        return obs, info
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        x = info.get("x_pos")
+        if x is None or terminated:
+            return obs, reward, terminated, truncated, info
+        reward = np.array(reward, dtype=np.float32, copy=True)
+        if self.prev_x is not None and self.prev_x - x > self.loop_drop:
+            reward[self.DEATH_INDEX] += self.penalty
+            self.loops += 1
+            info = dict(info, maze_loop=True)
+        if self.max_x is not None and x <= self.max_x:
+            reward[self.X_INDEX] = min(reward[self.X_INDEX], 0.0)
+        self.max_x = x if self.max_x is None else max(self.max_x, x)
+        self.prev_x = x
+        return obs, reward, terminated, truncated, info
