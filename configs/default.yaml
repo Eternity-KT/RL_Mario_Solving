@@ -21,6 +21,7 @@ env:
   noop_max: 30          # 0..30 bước NOOP ngẫu nhiên đầu mỗi lượt khi huấn luyện
   max_no_progress_steps: 0  # 0 = tắt, đặt 200 để cắt lượt khi Mario bị kẹt
   maze_loop_penalty: 0      # 0 = tắt; màn mê cung (4-4, 7-4, 8-4) đặt 10: phạt khi bị đưa ngược về, bỏ thưởng x đi lại
+  maze_guide_bonus: 0       # 0 = tắt; 4-4 đặt 25: thưởng thế năng khi ở đúng hành lang trước mỗi cổng kiểm tra
   normalize_reward: true
 
 model: {}               # tham số thêm cho ActorCritic(...) nếu nhóm cần

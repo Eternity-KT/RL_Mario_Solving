@@ -12,9 +12,9 @@ sẽ nhận đầu vào khác với lúc học.
 import gymnasium as gym
 import mo_gymnasium as mo
 
-from mario_ppo.wrappers import (ACTION_SETS, ButtonActions, DeathPenaltyFix, FrameSkip, GrayResize,
-                                MazeLoopPenalty, NoProgressTruncation, RandomNoopStart, RecordFrames,
-                                ScalarizeReward, XPosWrapFix)
+from mario_ppo.wrappers import (ACTION_SETS, MAZE_GATES, ButtonActions, DeathPenaltyFix, FrameSkip,
+                                GrayResize, MazeCorridorGuide, MazeLoopPenalty, NoProgressTruncation,
+                                RandomNoopStart, RecordFrames, ScalarizeReward, XPosWrapFix)
 
 # [x_pos, time, death, coin, enemy]; môi trường đã co giãn mỗi thành phần theo hệ số 5/150.
 DEFAULT_WEIGHTS = (1.0, 1.0, 2.0, 0.05, 0.05)
@@ -42,6 +42,12 @@ def make_env(level="1-1", seed=None, actions="simple", frame_skip=4, frame_stack
     if not eval_mode:
         if tricks.get("maze_loop_penalty"):
             env = MazeLoopPenalty(env, loop_penalty=tricks["maze_loop_penalty"])
+        if tricks.get("maze_guide_bonus"):
+            key = "{}-{}".format(*parse_level(level))
+            if key not in MAZE_GATES:
+                raise ValueError(f"maze_guide_bonus: chưa có bảng cổng mê cung cho màn {key} "
+                                 f"(có: {', '.join(MAZE_GATES)})")
+            env = MazeCorridorGuide(env, MAZE_GATES[key], bonus=tricks["maze_guide_bonus"], gamma=gamma)
         if tricks.get("max_no_progress_steps"):
             env = NoProgressTruncation(env, max_steps=tricks["max_no_progress_steps"])
         if noop_max:

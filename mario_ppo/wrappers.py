@@ -325,3 +325,188 @@ class MazeLoopPenalty(gym.Wrapper):
         self.max_x = x if self.max_x is None else max(self.max_x, x)
         self.prev_x = x
         return obs, reward, terminated, truncated, info
+
+
+class MazeGate:
+    """Một cổng kiểm tra đường trong lâu đài mê cung.
+
+    Trò chơi kiểm tra MỘT khung duy nhất, khi màn hình cuộn tới cột đầu của trang `page` (lúc đó Mario ở
+    x trong khoảng `check_x`, tùy Mario đứng chỗ nào trên màn hình): Mario phải ĐỨNG TRÊN NỀN (không đang
+    nhảy/rơi) ở đúng độ cao `y` (RAM 0x00CE) của hành lang đúng; nếu không, trò chơi lùi Mario 4 trang
+    (1024 pixel) và lặp lại đoạn mê cung ở đúng các tọa độ cũ.
+      - `zone_start`..`pass_x`: đoạn x mà lựa chọn hành lang còn có ý nghĩa; tới `pass_x` là chắc chắn đã qua;
+      - `split_y`: ranh giới độ cao giữa hành lang đúng và các hành lang sai (y nhỏ = phía trên màn hình);
+      - `wrong_from` (tùy chọn): từ x này tới `pass_x`, ai đứng ở hành lang sai thì chắc chắn bị lùi về (không
+        còn lối sang hành lang đúng), nên tiến sang phải ở đó không được thưởng x;
+      - `detour` (tùy chọn) = (x_lo, x_hi, y_lo, y_hi): vùng mà đường đúng đi SANG TRÁI. Khi Mario đứng ở độ
+        cao [y_lo, y_hi) và x trong [x_lo, x_hi), thành phần x của phần thưởng bị đảo dấu (đi trái được
+        thưởng, đi phải bị trừ).
+    """
+
+    def __init__(self, page, y, zone_start, check_x, pass_x, split_y, wrong_from=None, detour=None):
+        self.page, self.y = page, y
+        self.zone_start, self.check_x, self.pass_x = zone_start, tuple(check_x), pass_x
+        self.split_y = split_y
+        self.upper = y < split_y  # hành lang đúng nằm phía trên split_y?
+        self.wrong_from = wrong_from
+        self.detour = tuple(detour) if detour is not None else None
+
+    def on_right_side(self, y):
+        return y < self.split_y if self.upper else y >= self.split_y
+
+    def in_zone(self, x):
+        return self.zone_start <= x < self.pass_x
+
+    def doomed(self, x, y):
+        """Mario đứng ở hành lang sai, đã qua chỗ còn rẽ được: chắc chắn bị lùi về ở cổng này."""
+        return (self.wrong_from is not None and y is not None and self.wrong_from <= x < self.pass_x
+                and not self.on_right_side(y))
+
+    def in_detour(self, x, y):
+        if self.detour is None or y is None:
+            return False
+        x_lo, x_hi, y_lo, y_hi = self.detour
+        return x_lo <= x < x_hi and y_lo <= y < y_hi
+
+
+# Lấy từ ROM SMB (bảng LoopCmdWorldNumber / LoopCmdPageNumber / LoopCmdYPosition) rồi đo lại trên trình
+# giả lập (scripts/maze_map_4_4.py; bản đồ results/man_4_4/ban_do_me_cung_4_4.png; phân tích
+# results/man_4_4/phan_tich_bay_4_4.md). y là độ cao lúc ĐỨNG: 64 = hành lang trên, 128 = giữa, 176 = dưới.
+#   Cổng 1 (trang 5, kiểm tra ở x ~ 1000..1075): phải đứng ở hành lang TRÊN (y = 64). Lối lên duy nhất là
+#     bậc nâng ở x ~ 200..250 rồi nhảy lên khối giữa (x >= 296); từ x ~ 576 khối giữa liền một dải nên ai
+#     đi dưới thì chắc chắn bị lùi về x ~ 0..50. Hành lang trên có các khe (x ~ 400..576) rơi xuống là sai.
+#   Cổng 2 (trang 9, kiểm tra ở x ~ 2010..2100): phải đứng ở hành lang DƯỚI CÙNG (y = 176). Lối vào duy nhất
+#     là một lỗ rộng 1 ô ở x ~ 1518..1536 trên sàn giữa, chỉ vào được từ bên phải: rơi qua khe x ~ 1568..1600
+#     xuống sàn giữa (y = 128), rồi ĐI SANG TRÁI ~ 60 px. Sàn giữa x ~ 1536..1683 là túi cụt (tường ở
+#     x ~ 1683). Đi hành lang giữa hoặc trên tới cổng 2 thì bị lùi về x ~ 990..1080 (cổng 1 không bị kiểm tra
+#     lại). Sàn dưới trước hố dung nham (x ~ 1160..1408) KHÔNG phải hành lang đúng: nó dẫn vào dung nham.
+MAZE_GATES = {
+    "4-4": (
+        MazeGate(page=5, y=0x40, zone_start=200, check_x=(990, 1085), pass_x=1100, split_y=112,
+                 wrong_from=360),
+        MazeGate(page=9, y=0xB0, zone_start=1500, check_x=(2005, 2110), pass_x=2125, split_y=152,
+                 wrong_from=1600, detour=(1500, 1690, 112, 152)),
+    ),
+}
+
+
+class MazeCorridorGuide(gym.Wrapper):
+    """Dẫn đường trong mê cung bằng định hình phần thưởng (chỉ dùng khi huấn luyện).
+
+    Vấn đề: phạt vòng lặp (MazeLoopPenalty) chỉ đến ở khung kiểm tra, cách chỗ Mario thật sự chọn hành lang
+    45..75 bước tác tử; với gamma = 0.9 tín hiệu còn lại ở chỗ rẽ chỉ khoảng 0.9^45 ~ 1% (0.9^75 ~ 0.04%).
+    Wrapper này đưa tín hiệu về đúng chỗ rẽ:
+
+    1. Thế năng hành lang (Ng và cộng sự, 1999): cộng F = gamma * Phi(s') - Phi(s) vào thành phần x, với
+           Phi(s) = bonus * sum_g [ đã qua cổng g  hoặc  (x trong vùng của g và Mario đang ở hành lang đúng) ]
+       - "đang ở hành lang nào" xét theo độ cao lần cuối Mario ĐỨNG TRÊN NỀN, nên nhảy trong hành lang không
+         làm thế năng bật/tắt; rơi xuống hố (y_viewport != 1) thì mất;
+       - lên / xuống đúng hành lang: nhận ngay ~ +bonus; rời hành lang đúng: -bonus; ra vào liên tục bị lỗ;
+       - qua cổng: giữ nguyên thế năng (không bị trừ khi ra khỏi vùng);
+       - bị đưa ngược về (sai hành lang, hoặc đúng hành lang nhưng đang nhảy ở khung kiểm tra): mất thế năng
+         của cổng đó và các cổng sau; cổng trước vẫn giữ, vì trò chơi không kiểm tra lại cổng đã qua;
+       - chết: thế năng về 0 (trả lại toàn bộ phần đã ứng trước), nên "vào đúng hành lang rồi chết" không có
+         lời; chạm rìu (flag_get) thì giữ nguyên.
+    2. Hành lang sai đã hết đường rẽ (`MazeGate.wrong_from`): tiến sang phải không được thưởng x (chỉ giữ phần
+       âm), vì đi tiếp chỉ dẫn tới khung kiểm tra và bị lùi về. Nếu không, với gamma = 0.9 tác tử thấy đi
+       thẳng hành lang sai "lời" hơn rẽ vào đường đúng (ví dụ nhảy qua khe x ~ 1568 thay vì rơi xuống).
+    3. Đường vòng (`MazeGate.detour`): trong vùng mà đường đúng đi sang trái, thành phần x bị đảo dấu (thay
+       cho phần thưởng x gốc, kể cả khi MazeLoopPenalty đã cắt nó), để thao tác "đi lùi tới lỗ" không bị phạt.
+       Đi trái rồi lại đi phải trong vùng thì hai phần triệt tiêu, nên không "cày" được.
+
+    Đọc độ cao và trạng thái nhảy từ RAM (0x00CE, 0x001D, 0x00B5) CHỈ để tính phần thưởng; đầu vào của mạng
+    vẫn chỉ là khung hình. Đặt sau FrameSkip (và sau MazeLoopPenalty nếu có), trước ScalarizeReward.
+    """
+
+    X_INDEX = 0
+    LOOP_DROP = 512  # vòng lặp lùi Mario 1024 pixel; các bước lùi bình thường nhỏ hơn nhiều
+
+    def __init__(self, env, gates, bonus=25.0, gamma=0.9):
+        super().__init__(env)
+        if bonus < 0 or not 0 < gamma <= 1:
+            raise ValueError("bonus must be >= 0 and gamma in (0, 1]")
+        reward_space = getattr(env.unwrapped, "reward_space", None)
+        n_obj = reward_space.shape[0] if reward_space is not None else 5
+        self.scale = n_obj / 150.0  # hệ số co giãn của môi trường gốc
+        self.unit = float(bonus) * self.scale
+        self.gates = tuple(gates)
+        self.gamma = float(gamma)
+        self.passed = [False] * len(self.gates)
+        self.phi = 0.0
+        self.prev_x = self.stand_y = None
+
+    def _read_y(self, info):
+        """(độ cao Mario, có đang đứng trên nền không); độ cao None khi Mario rơi xuống hố."""
+        ram = getattr(self.env.unwrapped, "ram", None)
+        if ram is not None:
+            if ram[0xB5] != 1:
+                return None, False
+            return int(ram[0xCE]), int(ram[0x1D]) == 0
+        return info.get("mario_y"), not info.get("mario_air", False)  # môi trường giả trong bài kiểm tra
+
+    def _track_y(self, info):
+        y, grounded = self._read_y(info)
+        if y is None:
+            self.stand_y = None
+        elif grounded:
+            self.stand_y = y
+
+    def _potential(self, x):
+        total = 0
+        for g, gate in enumerate(self.gates):
+            if self.passed[g] or (gate.in_zone(x) and self.stand_y is not None and gate.on_right_side(self.stand_y)):
+                total += 1
+        return total * self.unit
+
+    def _update_gates(self, x):
+        if self.prev_x is not None and self.prev_x - x > self.LOOP_DROP:
+            # cổng vừa kiểm tra là cổng có check_x gần prev_x nhất; nó và mọi cổng sau coi như chưa qua
+            fired = min(range(len(self.gates)), key=lambda g: abs(sum(self.gates[g].check_x) / 2 - self.prev_x))
+            for g in range(fired, len(self.gates)):
+                self.passed[g] = False
+        for g, gate in enumerate(self.gates):
+            if x >= gate.pass_x:
+                self.passed[g] = True
+
+    def _in_detour(self, x, y):
+        return any(not self.passed[g] and gate.in_detour(x, y) for g, gate in enumerate(self.gates))
+
+    def _doomed(self, x, y):
+        return any(not self.passed[g] and gate.doomed(x, y) for g, gate in enumerate(self.gates))
+
+    def reset(self, **kwargs):
+        obs, info = self.env.reset(**kwargs)
+        self.passed = [False] * len(self.gates)
+        self.stand_y = self.prev_x = None
+        self._track_y(info)
+        x = info.get("x_pos")
+        if x is not None:
+            self._update_gates(x)  # trường hợp lượt bắt đầu giữa màn
+        self.prev_x = x
+        self.phi = self._potential(x) if x is not None else 0.0
+        return obs, info
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        x = info.get("x_pos")
+        if x is None:
+            return obs, reward, terminated, truncated, info
+        prev_x, prev_stand = self.prev_x, self.stand_y
+        self._update_gates(x)
+        self._track_y(info)
+        detour = (prev_x is not None and abs(x - prev_x) <= self.LOOP_DROP
+                  and self._in_detour(prev_x, prev_stand) and self._in_detour(x, self.stand_y))
+        doomed = not detour and self._doomed(x, self.stand_y)
+        died = terminated and not info.get("flag_get", False)
+        phi = 0.0 if died else self._potential(x)
+        shaping = self.gamma * phi - self.phi
+        self.phi, self.prev_x = phi, x
+        if shaping or detour or (doomed and reward[self.X_INDEX] > 0):
+            reward = np.array(reward, dtype=np.float32, copy=True)
+            if detour:
+                reward[self.X_INDEX] = -(x - prev_x) * self.scale
+            elif doomed:
+                reward[self.X_INDEX] = min(reward[self.X_INDEX], 0.0)
+            reward[self.X_INDEX] += shaping
+        info = dict(info, maze_gates=int(sum(self.passed)))
+        return obs, reward, terminated, truncated, info
