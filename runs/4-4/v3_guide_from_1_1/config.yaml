@@ -1,0 +1,46 @@
+level: 4-4
+seed: 1
+device: auto
+run_dir: runs/4-4/v3_guide_from_1_1
+resume: null
+init_from: runs/1-1/run1/checkpoints/step_005001216.pt
+torch_threads: 2
+checkpoint_every: 250000
+eval_episodes: 10
+eval_max_steps: 3000
+video: true
+env:
+  actions: simple
+  frame_skip: 4
+  frame_stack: 4
+  size: 84
+  weights:
+  - 1.0
+  - 1.0
+  - 2.0
+  - 0.05
+  - 0.05
+  noop_max: 30
+  max_no_progress_steps: 250
+  maze_loop_penalty: 15
+  maze_guide_bonus: 25
+  normalize_reward: true
+model: {}
+algo:
+  num_envs: 16
+  num_steps: 256
+  num_minibatches: 8
+  update_epochs: 4
+  total_steps: 8000000
+  lr: 0.00015
+  anneal_lr: true
+  adam_eps: 1.0e-05
+  gamma: 0.97
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  clip_vloss: false
+  norm_adv: true
+  ent_coef: 0.005
+  vf_coef: 0.25
+  max_grad_norm: 0.5
+  target_kl: 0.02
