@@ -20,16 +20,18 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Thông tin không có trong log, nhóm ghi tay (nguồn: notebook Colab, nhật ký Kaggle).
+# Thông tin không có trong log, nhóm ghi tay (nguồn: máy trạm cá nhân, nhật ký Kaggle).
 RUNS = [
     {"name": "1-1 / run1 (nộp)", "dir": "runs/1-1/run1",
-     "hardware": "Google Colab (notebooks/train_mario_ppo_colab.ipynb), GPU; 16 môi trường, torch_threads=2"},
+     "hardware": "Laptop Windows 11 (i7-13650HX 14c/20t, RAM 23,8 GB, RTX 4060 8 GB); 16 môi trường, torch_threads=2"},
     {"name": "1-2 / transfer (nộp, màn thưởng)", "dir": "runs/1-2/transfer",
      "hardware": "Kaggle: 4 vCPU + GPU T4; 8 môi trường, torch_threads=4"},
     {"name": "1-1 / gamma099 (thí nghiệm γ)", "dir": "runs/1-1/gamma099",
      "hardware": "Kaggle: 4 vCPU + GPU T4; 16 môi trường, torch_threads=4"},
     {"name": "5-1 / transfer (màn ngoài danh sách, điểm thưởng)", "dir": "runs/5-1/transfer",
      "hardware": "Kaggle: 4 vCPU; 8 môi trường, torch_threads=4"},
+    {"name": "4-4 / v3_guide (màn lâu đài mê cung ngoài danh sách, điểm thưởng)", "dir": "runs/4-4/v3_guide_from_1_1",
+     "hardware": "Laptop Windows 11 (i7-13650HX 14c/20t, RAM 23,8 GB, RTX 4060 8 GB); 16 môi trường, torch_threads=2"},
 ]
 
 # (khóa hiển thị, đường dẫn trong config)
@@ -48,6 +50,8 @@ PARAMS = [
     ("env.frame_stack", "env.frame_stack"), ("env.size", "env.size"),
     ("env.weights", "env.weights"), ("env.noop_max", "env.noop_max"),
     ("env.max_no_progress_steps", "env.max_no_progress_steps"),
+    ("env.maze_loop_penalty", "env.maze_loop_penalty"),
+    ("env.maze_guide_bonus", "env.maze_guide_bonus"),
     ("env.normalize_reward", "env.normalize_reward"),
     ("torch_threads", "torch_threads"), ("checkpoint_every", "checkpoint_every"),
     ("eval_episodes", "eval_episodes"), ("device", "device"),
@@ -159,6 +163,7 @@ def main():
           "- `env.weights` = trọng số [tiến x, thời gian, chết/cờ, xu, điểm] của phần thưởng định hình (xem `mario_ppo/env.py`).",
           "- `run_dir` khác nhau (Kaggle ghi `/kaggle/working/...`) nên không đưa vào bảng.",
           "- Run gamma099 giữ `total_steps = 5.000.000` để lịch giảm LR trùng với run1, nhưng dừng ở ~2M bước.",
+          "- Run 4-4 (`v3_guide_from_1_1`) cấu hình `total_steps = 8.000.000`, dừng sớm tại 4.132.864 bước sau khi hai mốc đánh giá định kỳ liên tiếp (3,75M và 4,00M) đạt 10/10 (`flag_rate = 1,00`); checkpoint nộp là bước 4.001.792 (`flag_rate = 0,95` trên seed 2026).",
           ""]
 
     out = ROOT / args.out

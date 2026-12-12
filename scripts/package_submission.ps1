@@ -31,10 +31,14 @@ $required = @(
     # 5-1, màn ngoài danh sách (điểm thưởng; transfer từ 1-1, 4M bước)
     "runs/5-1/transfer/config.yaml", "runs/5-1/transfer/progress.csv", "runs/5-1/transfer/evals.csv",
     "runs/5-1/transfer/checkpoints/step_004001792.pt",
+    # 4-4, lâu đài mê cung ngoài danh sách (điểm thưởng; transfer từ 1-1 + MazeCorridorGuide, 4M bước)
+    "runs/4-4/v3_guide_from_1_1/config.yaml", "runs/4-4/v3_guide_from_1_1/progress.csv", "runs/4-4/v3_guide_from_1_1/evals.csv",
+    "runs/4-4/v3_guide_from_1_1/checkpoints/step_004001792.pt",
     # đầu ra của evaluate.py (Mục 4)
     "results/man_1_1/ket-qua-1-1.json", "results/man_1_1/1-1.mp4",
     "results/man_1_2/ket-qua-1-2.json", "results/man_1_2/1-2.mp4",
     "results/man_5_1/ket-qua-5-1.json", "results/man_5_1/5-1.mp4",
+    "results/man_4_4/ket-qua-4-4.json", "results/man_4_4/4-4.mp4",
     "results/thi_nghiem_gamma/ket-qua-gamma099.json"
 )
 
@@ -51,7 +55,8 @@ $prevEnc = [Console]::OutputEncoding
 $tracked = @(git -c core.quotepath=off ls-files)
 $gitCode = $LASTEXITCODE
 # tệp mới chưa commit nhưng không bị .gitignore (vd. script/kết quả vừa tạo) cũng được đóng gói, kèm cảnh báo
-$untracked = @(git -c core.quotepath=off ls-files --others --exclude-standard)
+# loại trừ *.zip tạm ở thư mục gốc để tránh nhét file nén cũ vào gói nộp
+$untracked = @(git -c core.quotepath=off ls-files --others --exclude-standard | Where-Object { $_ -notmatch '\.zip$' })
 [Console]::OutputEncoding = $prevEnc
 if ($gitCode -ne 0) { Write-Host "Lệnh git ls-files lỗi (mã $gitCode)." -ForegroundColor Red; exit 1 }
 

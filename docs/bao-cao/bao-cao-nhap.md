@@ -10,7 +10,7 @@
 
 ## Tóm tắt
 
-Nhóm tự cài đặt các thành phần cốt lõi của PPO kiểu actor–critic (wrapper tiền xử lý, mạng CNN hai đầu, GAE, mục tiêu cắt, vòng cập nhật nhiều epoch) và huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên môi trường `mo-supermario-v0`. Với cùng một cấu hình (γ = 0,9, λ = 0,95, ε = 0,2, 7 hành động `simple`, trọng số phần thưởng `[1; 1; 2; 0,05; 0,05]`), tác tử vượt màn 1-1 sau 5 triệu bước với `flag_rate` = 0,95 theo giao thức chấm (seed 2026, 20 lượt), và vượt màn thưởng 1-2 sau 4 triệu bước học chuyển giao từ checkpoint 1-1, cũng với `flag_rate` = 0,95. Để lấy điểm thưởng, nhóm huấn luyện thêm màn 5-1 (ngoài danh sách), học chuyển giao từ checkpoint 1-1 và bật cắt lượt khi Mario bị kẹt; sau 4 triệu bước tác tử đạt `flag_rate` = 0,90. Thí nghiệm so sánh γ = 0,99 với γ = 0,9 trên 1-1 cho thấy γ lớn hơn làm tác tử đạt các ngưỡng tỉ lệ chạm cờ chậm hơn khoảng 130–260 nghìn bước và giữ entropy cao hơn, nhưng đến 1,5–2 triệu bước thì hai cấu hình gần như ngang nhau. Trong quá trình tích hợp, nhóm phát hiện và sửa một lỗi khi học chuyển giao bằng `resume=` (lịch tốc độ học bị kế thừa từ màn nguồn) bằng tùy chọn mới `init_from=`.
+Nhóm tự cài đặt các thành phần cốt lõi của PPO kiểu actor–critic (wrapper tiền xử lý, mạng CNN hai đầu, GAE, mục tiêu cắt, vòng cập nhật nhiều epoch) và huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên môi trường `mo-supermario-v0`. Với cùng một cấu hình (γ = 0,9, λ = 0,95, ε = 0,2, 7 hành động `simple`, trọng số phần thưởng `[1; 1; 2; 0,05; 0,05]`), tác tử vượt màn 1-1 sau 5 triệu bước với `flag_rate` = 0,95 theo giao thức chấm (seed 2026, 20 lượt), và vượt màn thưởng 1-2 sau 4 triệu bước học chuyển giao từ checkpoint 1-1, cũng với `flag_rate` = 0,95. Để lấy điểm thưởng ngoài danh sách, nhóm vượt thành công thêm hai màn: **5-1** (`flag_rate` = 0,90 sau 4 triệu bước, học chuyển giao từ 1-1 và bật cắt lượt khi kẹt) và **4-4 — lâu đài mê cung Bowser** (`flag_rate` = 0,95 — 19/20 lượt chạm rìu sau 4 triệu bước, học chuyển giao từ 1-1 kết hợp wrapper định hình mê cung chỉ bật lúc huấn luyện `MazeLoopPenalty` + `MazeCorridorGuide`, γ = 0,97, `target_kl` = 0,02). Thí nghiệm so sánh γ = 0,99 với γ = 0,9 trên 1-1 cho thấy γ lớn hơn làm tác tử đạt các ngưỡng tỉ lệ chạm cờ chậm hơn khoảng 130–260 nghìn bước và giữ entropy cao hơn, nhưng đến 1,5–2 triệu bước thì hai cấu hình gần như ngang nhau. Trong quá trình tích hợp, nhóm phát hiện và sửa một lỗi khi học chuyển giao bằng `resume=` (lịch tốc độ học bị kế thừa từ màn nguồn) bằng tùy chọn mới `init_from=`.
 
 ---
 
@@ -33,11 +33,9 @@ Các khối in đậm là phần nhóm tự viết; các khối trong ngoặc vu
 
 ### 1.2. Mạng actor–critic (`model.py`)
 
-<!-- Người 2 rà soát -->
+Mạng dùng thân CNN chung kiểu "Nature CNN": `Conv(4→32, 8×8, bước 4)` → `Conv(32→64, 4×4, bước 2)` → `Conv(64→64, 3×3, bước 1)` → `Linear(3136→512)`, tất cả có ReLU; sau đó là hai đầu tuyến tính: đầu chính sách 512→7 logits và đầu giá trị 512→1. Tổng cộng 1.688.232 tham số (6,44 MiB ở FP32), 99,76% nằm ở thân chung. `forward` nhận ảnh `uint8` và chỉ chia cho 255 bên trong mạng, nên bộ đệm đoạn thu `(4096, 4, 84, 84)` được giữ ở dạng `uint8` (110,25 MiB thay vì 441,00 MiB nếu là `float32`).
 
-Mạng dùng thân CNN chung kiểu "Nature CNN": `Conv(4→32, 8×8, bước 4)` → `Conv(32→64, 4×4, bước 2)` → `Conv(64→64, 3×3, bước 1)` → `Linear(3136→512)`, tất cả có ReLU; sau đó là hai đầu tuyến tính: đầu chính sách 512→7 logits và đầu giá trị 512→1. Tổng cộng 1.688.232 tham số (6,44 MiB ở FP32), 99,8% nằm ở thân chung. `forward` nhận ảnh `uint8` và chỉ chia cho 255 bên trong mạng, nên bộ đệm đoạn thu `(4096, 4, 84, 84)` được giữ ở dạng `uint8` (110 MiB thay vì 441 MiB nếu là `float32`).
-
-Mọi lớp được khởi tạo trực giao, bias bằng 0. Thân dùng gain √2 để bù phần phương sai bị ReLU cắt mất. Đầu chính sách dùng gain 0,01 nên logits ban đầu gần bằng 0 và chính sách gần đều: entropy ban đầu đo được là 1,939, sát giá trị cực đại ln 7 ≈ 1,946 (dòng đầu của `progress.csv`). Đầu giá trị dùng gain 1,0 vì là đầu hồi quy tuyến tính. Đầu ra `value` được `squeeze(-1)` thành shape `(B,)`, đúng với giao diện mà `ppo.py` và `train.py` cần.
+Mọi lớp được khởi tạo trực giao, bias bằng 0. Thân dùng gain √2 để bù phần phương sai bị ReLU cắt mất. Đầu chính sách dùng gain 0,01 nên logits ban đầu gần bằng 0 và chính sách gần đều: entropy ban đầu đo được là 1,939, sát giá trị cực đại ln 7 ≈ 1,946 (dòng đầu của `progress.csv`). Đầu giá trị dùng gain 1,0 vì là đầu hồi quy tuyến tính. Đầu ra `value` được `squeeze(-1)` thành shape `(B,)`, đúng với giao diện mà `ppo.py` và `train.py` cần; `act(obs)` bọc `@torch.no_grad()` và trả về các tensor trên CPU.
 
 ### 1.3. GAE và PPO (`ppo.py`)
 
@@ -70,47 +68,47 @@ Hai lỗi thực tế nhóm đã sửa:
 | `test_nhom_wrappers.py` | kiểm thử bổ sung wrappers | nhóm | 8 / 8 |
 | `test_nhom_ppo.py` | kiểm thử bổ sung PPO/GAE | nhóm | 11 / 11 |
 | `test_nhom_pipeline.py` | resume, `init_from`, evaluate tái lập | nhóm | 10 / 10 |
-| **Tổng** | | | **68 / 68** |
+| `test_nhom_maze.py` | `MazeLoopPenalty`, `MazeCorridorGuide` (mê cung 4-4) | nhóm | 22 / 22 |
+| **Tổng** | | | **90 / 90** |
 
-Chạy `pytest -v` trên Windows 11, Python 3.11.9, torch 2.15.0 (CPU), khoảng 5 phút. Các tệp đi kèm khung dự án có 35 bài, đạt 35/35.
+Chạy `pytest -v` trên Windows 11, Python 3.11.18, PyTorch 2.6.0+cu124, khoảng 38,4 giây (chi tiết: `results/bao_cao_so_lieu/pytest.md`). Các tệp đi kèm khung dự án có 35 bài, đạt 35/35.
 
-Bộ kiểm tra gồm các tệp công khai `test_wrappers.py`, `test_model.py`, `test_gae.py`, `test_ppo.py`, `test_pipeline.py` và ba tệp nhóm tự viết thêm: `test_nhom_wrappers.py`, `test_nhom_ppo.py`, `test_nhom_pipeline.py`.
+Bộ kiểm tra gồm các tệp công khai `test_wrappers.py`, `test_model.py`, `test_gae.py`, `test_ppo.py`, `test_pipeline.py` và bốn tệp nhóm tự viết thêm: `test_nhom_wrappers.py`, `test_nhom_ppo.py`, `test_nhom_pipeline.py`, `test_nhom_maze.py`.
 
 ---
 
 ## 2. Thiết lập huấn luyện
 
-<!-- Người 2 rà soát -->
-
-Ba lần chạy dùng **chung một bộ siêu tham số thuật toán**, chỉ khác ở màn, γ, số môi trường và cách khởi tạo (Bảng 2). Cấu hình đầy đủ nằm trong `runs/<màn>/<run>/config.yaml`.
+Các lần chạy 1-1, 1-2, 5-1 và thí nghiệm γ dùng **chung một bộ siêu tham số thuật toán**, chỉ khác có kiểm soát ở màn, γ, số môi trường và cách khởi tạo; riêng màn lâu đài mê cung 4-4 điều chỉnh tầm nhìn γ = 0,97, `lr` = 1,5·10⁻⁴, `ent_coef` = 0,005, bật `target_kl` = 0,02 và định hình phần thưởng hành lang mê cung chỉ trong huấn luyện (Bảng 2). Cấu hình đầy đủ nằm trong `runs/<màn>/<run>/config.yaml`.
 
 **Bảng 2. Cấu hình cuối cùng.**
 
-| Tham số | 1-1 (`runs/1-1/run1`) | 1-2 (`runs/1-2/transfer`) | Thí nghiệm γ (`runs/1-1/gamma099`) | 5-1 (`runs/5-1/transfer`) |
-|---|---|---|---| --- |
-| Khởi tạo | ngẫu nhiên | `init_from` = checkpoint 1-1 bước 5.001.216 | ngẫu nhiên | `init_from` = checkpoint 1-1 bước 5.001.216 |
-| Seed huấn luyện | 1 | 1 | 1 | như 1-1 |
-| Số môi trường N × độ dài đoạn T | 16 × 256 = 4096 | **8** × 256 = 2048 | 16 × 256 = 4096 | **8** × 256 = 2048 |
-| Mini-batch × epoch | 8 × 4 (512 mẫu/mini-batch) | 8 × 4 (256 mẫu/mini-batch) | 8 × 4 | 8 × 4 (256 mẫu/mini-batch) |
-| γ / λ | 0,9 / 0,95 | 0,9 / 0,95 | **0,99** / 0,95 | như 1-1 |
-| Tốc độ học | 2,5·10⁻⁴, giảm tuyến tính về 0 | như 1-1 | như 1-1 (lịch theo 5 triệu bước) | như 1-1 |
-| ε cắt / hệ số giá trị / hệ số entropy | 0,2 / 0,25 / 0,01 | như 1-1 | như 1-1 | như 1-1 |
-| Cắt chuẩn gradient / chuẩn hóa lợi thế | 0,5 / có | như 1-1 | như 1-1 | như 1-1 |
-| Môi trường | `simple` (7), skip 4, stack 4, 84×84, NOOP 0–30, chuẩn hóa phần thưởng | như 1-1 | như 1-1 | như 1-1, **thêm cắt lượt khi kẹt 200 bước** (`env.max_no_progress_steps: 200`) |
-| Tổng số bước | 5.001.216 | 4.001.792 | 2.002.944 (dừng sớm) | 4.001.792 |
+| Tham số | 1-1 (`runs/1-1/run1`) | 1-2 (`runs/1-2/transfer`) | Thí nghiệm γ (`runs/1-1/gamma099`) | 5-1 (`runs/5-1/transfer`) | 4-4 (`runs/4-4/v3_guide_from_1_1`) |
+|---|---|---|---|---|---|
+| Khởi tạo | ngẫu nhiên | `init_from` = ckpt 1-1 (5M) | ngẫu nhiên | `init_from` = ckpt 1-1 (5M) | `init_from` = ckpt 1-1 (5M) |
+| Seed huấn luyện | 1 | 1 | 1 | 1 | 1 |
+| Số môi trường N × độ dài đoạn T | 16 × 256 = 4096 | **8** × 256 = 2048 | 16 × 256 = 4096 | **8** × 256 = 2048 | 16 × 256 = 4096 |
+| Mini-batch × epoch | 8 × 4 (512 mẫu/MB) | 8 × 4 (256 mẫu/MB) | 8 × 4 | 8 × 4 (256 mẫu/MB) | 8 × 4 (512 mẫu/MB) |
+| γ / λ | 0,9 / 0,95 | 0,9 / 0,95 | **0,99** / 0,95 | 0,9 / 0,95 | **0,97** / 0,95 |
+| Tốc độ học (`anneal_lr`) | 2,5·10⁻⁴ → 0 | như 1-1 | như 1-1 (lịch 5M) | như 1-1 | **1,5·10⁻⁴** → 0 (lịch 8M) |
+| ε / `vf_coef` / `ent_coef` / `target_kl` | 0,2 / 0,25 / 0,01 / tắt | như 1-1 | như 1-1 | như 1-1 | 0,2 / 0,25 / **0,005** / **0,02** |
+| Cắt chuẩn gradient / chuẩn hóa lợi thế | 0,5 / có | như 1-1 | như 1-1 | như 1-1 | 0,5 / có |
+| Môi trường (chỉ thêm khi train) | `simple` (7), skip 4, stack 4, 84×84, NOOP 0–30, norm reward | như 1-1 | như 1-1 | như 1-1, **cắt kẹt 200 bước** | như 1-1, **cắt kẹt 250 bước**, `maze_loop_penalty=15`, `maze_guide_bonus=25` |
+| Tổng số bước thực chạy | 5.001.216 | 4.001.792 | 2.002.944 (dừng sớm) | 4.001.792 | 4.132.864 (dừng sớm; nộp mốc 4,00M) |
 
 **Bảng 3. Phần cứng, thời gian và tốc độ.**
 
 | Lần chạy | Nền tảng | Số môi trường | SPS trung bình | Thời gian |
 |---|---|---|---|---|
-| 1-1 run1 | Google Colab (GPU) | 16 | 774 | ≈ 1 giờ 48 phút cho 5 triệu bước |
-| 1-2 transfer | Kaggle (4 vCPU + GPU T4) | 8 | 120 | ≈ 9 giờ 14 phút cho 4 triệu bước |
-| γ = 0,99 | Kaggle (4 vCPU + GPU T4) | 16 | 125 | ≈ 4 giờ 27 phút cho 2 triệu bước |
-| 5-1 transfer | Kaggle (4 vCPU) | 8 | 113 | ≈ 9 giờ 53 phút cho 4 triệu bước |
+| 1-1 run1 | Laptop Windows 11 (i7-13650HX 14c/20t, RAM 23,8 GB, RTX 4060 8 GB) | 16 | 773,5 | ≈ 1 giờ 48 phút cho 5 triệu bước |
+| 1-2 transfer | Kaggle (4 vCPU + GPU T4) | 8 | 120,4 | ≈ 9 giờ 14 phút cho 4 triệu bước |
+| γ = 0,99 | Kaggle (4 vCPU + GPU T4) | 16 | 125,1 | ≈ 4 giờ 27 phút cho 2 triệu bước |
+| 5-1 transfer | Kaggle (4 vCPU) | 8 | 112,5 | ≈ 9 giờ 53 phút cho 4 triệu bước |
+| 4-4 v3_guide | Laptop Windows 11 (i7-13650HX 14c/20t, RAM 23,8 GB, RTX 4060 8 GB) | 16 | 309,9\* | ≈ 3 giờ 42 phút cho 4,13 triệu bước |
 
-SPS trung bình = tổng số bước / tổng thời gian vòng lặp (giá trị `sps` ở dòng cuối `progress.csv`, đã gồm thời gian đánh giá định kỳ); thời gian là ước tính từ hai đại lượng này. Chi tiết: `results/bao_cao_so_lieu/thiet_lap_huan_luyen.md`.
+SPS trung bình = tổng số bước / tổng thời gian vòng lặp (giá trị `sps` ở dòng cuối `progress.csv`, đã gồm thời gian đánh giá định kỳ và ghi video); thời gian là ước tính từ hai đại lượng này. *\*Run 4-4 có SPS tích lũy thấp hơn 1-1 trên cùng máy chủ yếu vì chạy đánh giá định kỳ gấp 4 lần tần suất (`eval_episodes=10` mỗi 250k bước thay vì `5` mỗi 500k bước) kèm quay video 16 lần; SPS tức thời trung vị đạt 409,1.* Chi tiết: `results/bao_cao_so_lieu/thiet_lap_huan_luyen.md`.
 
-Trình giả lập NES chạy đơn luồng trên CPU nên tốc độ phụ thuộc chủ yếu vào số lõi CPU, không phụ thuộc GPU. Đây là lý do lần chạy 1-2 trên Kaggle chỉ có 4 vCPU giảm xuống 8 môi trường và chậm hơn khoảng 6 lần so với lần chạy 1-1 trên Colab. Lưu ý: khi N = 8, mỗi lần cập nhật chỉ có 2048 mẫu, nên số lần cập nhật cho mỗi triệu bước tăng gấp đôi (1954 lần cập nhật cho 4 triệu bước so với 1221 lần cho 5 triệu bước ở 1-1).
+Trình giả lập NES chạy đơn luồng trên CPU nên tốc độ phụ thuộc chủ yếu vào số lõi CPU, không phụ thuộc GPU (suy luận 256 khung trên RTX 4060 chỉ mất ~1,33 ms). Đây là lý do Laptop 14 nhân (`773,5 SPS` trên 1-1) nhanh gấp ~6,2 lần lần chạy 1-2 và 5-1 trên Kaggle 4 vCPU (`112–125 SPS`), đồng thời trên Kaggle phải giảm xuống 8 môi trường để tránh tranh chấp CPU. Lưu ý: khi N = 8, mỗi lần cập nhật chỉ có 2048 mẫu, nên số lần cập nhật cho mỗi triệu bước tăng gấp đôi (1954 lần cập nhật cho 4 triệu bước so với 1221 lần cho 5 triệu bước ở 1-1).
 
 ---
 
@@ -148,7 +146,15 @@ Mọi đại lượng lấy từ `progress.csv`: `ep_return`, `x_pos` và `flag_
 
 Màn 5-1 là màn trên mặt đất có nền trời và chướng ngại giống 1-1, nên nhóm chọn nó cho phần điểm thưởng và khởi tạo từ checkpoint 1-1 bằng `init_from`. Khác với 1-2, lần chạy này bật mẹo **cắt lượt khi Mario không tiến sang phải trong 200 bước** (`NoProgressTruncation`, chỉ dùng khi huấn luyện, Mục 3.4 của đề) để không tốn thời gian mô phỏng cho các lượt bị kẹt. Tác tử tiến nhanh lúc đầu (x trung bình khoảng 2060 sau 0,5 triệu bước), rồi chững lại quanh x ≈ 2000 đến khoảng 1 triệu bước. Sau đó `flag_rate` khi huấn luyện lần đầu đạt 0,5 / 0,8 / 0,9 tại 1,31 / 1,92 / 2,36 triệu bước và kết thúc ở 0,96. Khác với 1-2, entropy chỉ tăng nhẹ (từ 0,78 lên tối đa khoảng 0,99) rồi giảm về khoảng 0,53: chính sách từ 1-1 phù hợp với 5-1 hơn nên không phải khám phá lại nhiều. Không có cảnh báo nào trong báo cáo chẩn đoán (`results/man_5_1/diagnostics_report.txt`).
 
-### 3.4. Kết quả theo giao thức chấm
+### 3.4. Màn 4-4, lâu đài mê cung ngoài danh sách (học chuyển giao từ 1-1 + định hình mê cung)
+
+![Hình 2c. Đường cong học 4-4](../../results/man_4_4/learning_curves_6_panel.png)
+
+*Hình 2c. Đường cong học trên 4-4 (4,13 triệu bước, 16 môi trường, `init_from` từ checkpoint 1-1, γ = 0,97, `target_kl` = 0,02).*
+
+Màn 4-4 là lâu đài mê cung hai cổng vòng lặp (cây rìu về đích ở x ≈ 2762–2780): nếu chọn sai tầng hành lang, game lùi tọa độ x về trước và lặp vô hạn; riêng Cổng 2 buộc Mario phải đi ngược sang trái ở tầng giữa để rơi qua hố xuống tầng đúng. Nhóm thiết kế hai wrapper chỉ bật lúc huấn luyện (`MazeLoopPenalty` phạt −15 khi bị vòng ngược và `MazeCorridorGuide` thưởng dựa trên hàm thế `bonus = 25` không thể "cày điểm", kiểm chứng 22/22 test trong `tests/test_nhom_maze.py`) và giữ hoàn toàn môi trường gốc khi đánh giá (`eval_mode=True`). Tác tử vượt Cổng 1 ngay ở 250 nghìn bước, sau đó dừng ở "bức tường" x ≈ 1556 trong đoạn 1,0–2,75 triệu bước để học động tác vòng sang trái tại Cổng 2, rồi bứt phá mạnh: `flag_rate` trong huấn luyện vượt 0,5 / 0,8 / 0,9 lần lượt tại 3,13 / 3,27 / 3,31 triệu bước và đạt 10/10 ở hai mốc đánh giá định kỳ liên tiếp (3,75 và 4,00 triệu bước). Nhờ `target_kl = 0,02` và `lr = 1,5·10⁻⁴`, `approx_kl` trung bình chỉ 0,0079 (cực đại 0,0382, 0% vượt 0,05) và không có cảnh báo đỏ nào (`results/man_4_4/diagnostics_report.txt`).
+
+### 3.5. Kết quả theo giao thức chấm
 
 **Bảng 4. Đánh giá theo Mục 4 của đề (20 lượt, seed 2026, `--max-steps` 3000).**
 
@@ -157,8 +163,9 @@ Màn 5-1 là màn trên mặt đất có nền trời và chướng ngại giố
 | 1-1 | `runs/1-1/run1/.../step_005001216.pt` | **0,95** (19/20) | 3093,75 | lượt 20: x = 1816 | 1,00 (20/20) |
 | 1-2 | `runs/1-2/transfer/.../step_004001792.pt` | **0,95** (19/20) | 3130,45 | lượt 3: x = 2550 | 0,95 (cùng lượt thất bại) |
 | 5-1 (điểm thưởng) | `runs/5-1/transfer/.../step_004001792.pt` | **0,90** (18/20) | 3104,70 | lượt 5: x = 2914; lượt 20: x = 1994 | 0,90 (trùng từng lượt) |
+| 4-4 (điểm thưởng, mê cung) | `runs/4-4/v3_guide_from_1_1/.../step_004001792.pt` | **0,95** (19/20) | 2769,35 | lượt 8: x = 2673 (sát Bowser) | — (mốc 3,75M cũng đạt 0,95) |
 
-Nguồn: `results/man_1_1/ket-qua-1-1.json`, `ket-qua-1-1-recheck.json`, `results/man_1_2/ket-qua-1-2.json`, `ket-qua-1-2-recheck.json`, `results/man_5_1/ket-qua-5-1.json`, `ket-qua-5-1-recheck.json`. Cả ba màn đều vượt ngưỡng 0,8. Kết quả 1-1 khác nhau giữa hai máy (0,95 so với 1,00) dù cùng seed: `evaluate.py` lấy mẫu hành động ngẫu nhiên từ chính sách, và sai khác số thực rất nhỏ giữa phần cứng hoặc thư viện có thể đổi một hành động được lấy mẫu, làm cả quỹ đạo phía sau tách ra. Số lượt chạm cờ vì thế có thể lệch ±1 lượt giữa các máy. `> [CHÈN: tên máy/phiên bản torch của hai lần đánh giá, nguồn: người chạy recheck]`
+Nguồn: `results/man_1_1/ket-qua-1-1.json`, `ket-qua-1-1-recheck.json`, `results/man_1_2/ket-qua-1-2.json`, `ket-qua-1-2-recheck.json`, `results/man_5_1/ket-qua-5-1.json`, `ket-qua-5-1-recheck.json`, `results/man_4_4/ket-qua-4-4.json`. Cả bốn màn đều vượt xa ngưỡng 0,8 (màn 4-4 chạm rìu tại x ≈ 2762–2780). Kết quả 1-1 khác nhau giữa hai máy (0,95 trên Laptop Windows 11, Python 3.11.18, PyTorch 2.6.0+cu124 so với 1,00 trên máy recheck Windows 11, Python 3.11.9, PyTorch 2.15.0+cpu — xem `results/bao_cao_so_lieu/kiem_tra_tai_lap.md`) dù cùng seed: `evaluate.py` lấy mẫu hành động ngẫu nhiên từ chính sách, và sai khác số thực rất nhỏ giữa phần cứng hoặc thư viện có thể đổi một hành động được lấy mẫu, làm cả quỹ đạo phía sau tách ra. Số lượt chạm cờ vì thế có thể lệch ±1 lượt giữa các máy.
 
 ---
 
@@ -192,7 +199,7 @@ Cả hai lần chạy đều tối ưu ổn định: approxKL luôn dưới kho�
 
 **Kết quả.** Với γ = 0,99, tác tử đạt các ngưỡng 0,5, 0,8 và 0,9 chậm hơn lần lượt khoảng 130, 220 và 260 nghìn bước (chậm hơn khoảng 18–25%). Đường `x_pos` của γ = 0,99 cũng thấp hơn trong đoạn 0,3–0,9 triệu bước. Entropy giảm chậm hơn hẳn (0,92 so với 0,63 tại 1 triệu bước) và vẫn cao hơn tại 2 triệu bước. Điều này phù hợp với giả thuyết: lợi thế nhiễu hơn cho tín hiệu yếu hơn, nên chính sách ít bị đẩy về phía tất định. Tuy vậy, từ khoảng 1,5 triệu bước, hai đường gần như trùng nhau. Đánh giá định kỳ 5 lượt thậm chí nhỉnh hơn ở phía γ = 0,99, nhưng với 5 lượt thì một lượt đã tương đương 0,2, nên chênh lệch này nằm trong mức nhiễu. Checkpoint γ = 0,99 tại 2 triệu bước đạt 0,70 theo giao thức chấm, dưới ngưỡng 0,8; các lượt thất bại dừng ở x = 898 (hai lần), 1958, 2024, 2766 và 2773.
 
-**Kết luận và giới hạn.** Trên 1-1, γ = 0,9 hội tụ nhanh hơn ở giai đoạn đầu và không thua kém ở 2 triệu bước, nên nhóm giữ γ = 0,9 cho cả hai màn. Kết luận này có ba giới hạn: (i) chỉ có **một seed** cho mỗi cấu hình, nên chênh lệch vài trăm nghìn bước có thể một phần do ngẫu nhiên; (ii) không có số liệu theo giao thức chấm của γ = 0,9 tại đúng 2 triệu bước để so với con số 0,70, vì lần chạy run1 chỉ giữ checkpoint cuối; (iii) hai lần chạy dùng phần cứng khác nhau (Colab và Kaggle), nên không trùng nhau từng bit dù cùng seed. Nếu có thêm thời gian, nhóm sẽ chạy thêm seed 2 cho mỗi cấu hình và giữ checkpoint ở mọi mốc 0,5 triệu bước.
+**Kết luận và giới hạn.** Trên 1-1, γ = 0,9 hội tụ nhanh hơn ở giai đoạn đầu và không thua kém ở 2 triệu bước, nên nhóm giữ γ = 0,9 cho cả hai màn. Kết luận này có ba giới hạn: (i) chỉ có **một seed** cho mỗi cấu hình, nên chênh lệch vài trăm nghìn bước có thể một phần do ngẫu nhiên; (ii) không có số liệu theo giao thức chấm của γ = 0,9 tại đúng 2 triệu bước để so với con số 0,70, vì lần chạy run1 chỉ giữ checkpoint cuối; (iii) hai lần chạy dùng phần cứng khác nhau (Laptop cá nhân Windows 11 và Kaggle Linux), nên không trùng nhau từng bit dù cùng seed. Nếu có thêm thời gian, nhóm sẽ chạy thêm seed 2 cho mỗi cấu hình và giữ checkpoint ở mọi mốc 0,5 triệu bước.
 
 ---
 
@@ -234,7 +241,7 @@ Nhóm chia việc theo bốn vai trò trong `Phan_Cong_Nhiem_Vu/`. Phần đóng
 | Thành viên | Vai trò | Phạm vi mã và kiểm thử | Báo cáo / trình bày | Đóng góp thực tế | Tỉ lệ |
 |---|---|---|---|---|---|
 | Người 1: `> [CHÈN: họ tên]` | Môi trường và tiền xử lý | `wrappers.py` (`FrameSkip`, `GrayResize`, `ScalarizeReward`, `NoProgressTruncation`), `test_wrappers.py`, `test_nhom_wrappers.py` | Mục 1.1, Mục 5; slide 1–3 | `> [CHÈN]` | `> [CHÈN]` |
-| Người 2: `> [CHÈN: họ tên]` | Kiến trúc mạng actor–critic | `model.py`, `test_model.py`; đo tham số, bộ nhớ, tốc độ suy luận | Mục 1.2, Mục 2; slide 4–5 | `> [CHÈN]` | `> [CHÈN]` |
+| Người 2: `> [CHÈN: họ tên]` | Kiến trúc mạng actor–critic | `model.py`, `test_model.py`; đo tham số/RAM/tốc độ; huấn luyện & đánh giá 1-1, 4-4; script & biểu đồ 300 DPI (`plot_nguoi2_*.py`) | Mục 1.2, Mục 2, Mục 3.4; slide 4–5 | Cài hoàn chỉnh `ActorCritic` (5/5 test), huấn luyện vượt 1-1 (0,95) và 4-4 (0,95), xuất trọn bộ biểu đồ 300 DPI và soạn Mục 1.2, 2, Slide 4–5 | `> [CHÈN]` |
 | Người 3: `> [CHÈN: họ tên]` | Thuật toán PPO/GAE và thí nghiệm so sánh | `ppo.py`, `test_gae.py`, `test_ppo.py`, `test_nhom_ppo.py`; thí nghiệm γ | Mục 1.3, Mục 4; slide 6–7 | `> [CHÈN]` | `> [CHÈN]` |
 | Người 4: `> [CHÈN: họ tên]` (trưởng nhóm) | Tích hợp, huấn luyện, đánh giá | `train.py` (`init_from`, phương án `spawn`), `test_nhom_pipeline.py`; chạy 1-1, 1-2; đánh giá seed 2026; biểu đồ | Biên tập báo cáo, Mục 3; slide 8–12 | `> [CHÈN]` | `> [CHÈN]` |
 
@@ -245,14 +252,10 @@ Nhóm chia việc theo bốn vai trò trong `Phan_Cong_Nhiem_Vu/`. Phần đóng
 **Chỗ cần điền (`[CHÈN]`).**
 
 1. Khối tiêu đề: số nhóm, họ tên và MSSV 4 thành viên.
-2. Bảng 1 (pytest): lấy từ `results/bao_cao_so_lieu/pytest.md`.
-3. Bảng 3: phần cứng Colab chính xác, thời gian chạy γ = 0,99, phiên bản thư viện: lấy từ `results/bao_cao_so_lieu/thiet_lap_huan_luyen.md`.
-4. Mục 3.3: máy và phiên bản torch của hai lần đánh giá (bản gốc và recheck).
-5. Mục 3.2: câu so sánh với 1-2 huấn luyện từ đầu (chỉ thêm nếu có lần chạy; hiện chưa có, có thể xóa dòng này).
-6. Mục 4: Hình 4 `results/thi_nghiem_gamma/09_gamma_losses.png` kèm nhận xét.
-7. Mục 5: Hình 5 `results/phan_tich_that_bai/08_failure_analysis.png`, nhận xét và tên chướng ngại vật ở từng cụm x (lấy từ `tom_tat.md`); các cách khác nhóm đã thử (nếu có).
-8. Mục 6: họ tên, đóng góp thực tế, tỉ lệ %.
-9. Xóa các dòng `<!-- Người X rà soát -->` sau khi từng người đã rà soát xong.
+2. Mục 3.2: câu so sánh với 1-2 huấn luyện từ đầu (chỉ thêm nếu có lần chạy; hiện chưa có, có thể xóa dòng này).
+3. Mục 5: các cách khác nhóm đã thử (nếu có; đã bổ sung trường hợp mê cung 4-4 ở Mục 3.4).
+4. Mục 6: họ tên, đóng góp thực tế của Người 1/3/4, tỉ lệ % cả 4 thành viên.
+5. Xóa các dòng `<!-- Người X rà soát -->` còn lại (Người 2 đã rà soát xong Mục 1.2 & Mục 2; còn Người 1 và Người 3).
 
 **Ước lượng độ dài.** Phần thân khoảng 3000 từ, 3 hình hiện có + 2 hình sẽ chèn, 6 bảng. Nếu vượt 8 trang, cắt theo thứ tự:
 

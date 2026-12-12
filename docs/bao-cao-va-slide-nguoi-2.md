@@ -41,40 +41,41 @@ Mạng sử dụng thân tích chập dùng chung (**Shared Nature CNN Backbone*
 **Tối ưu bộ nhớ Rollout, suy luận `@torch.no_grad()` và kết quả kiểm thử:**
 - Bộ đệm thu thập đoạn thu `(4096, 4, 84, 84)` trong `train.py` được giữ nguyên ở kiểu `uint8` (**110,25 MiB**) và chỉ chuyển sang `float32` chia `255.0` theo từng mini-batch (`512` mẫu) bên trong `forward()`, tiết kiệm **4,0 lần RAM** (giảm 330,75 MiB so với lưu `float32` là 441,00 MiB).
 - Phương thức `act(obs)` bọc `@torch.no_grad()` để tắt hoàn toàn việc dựng đồ thị tính đạo hàm trong suốt pha rollout, tự đẩy `obs.to(device)` và trả về ba tensor `(action, logp, value)` trên CPU, tránh rò rỉ VRAM/RAM và giữ tốc độ thu mẫu cao.
-- **Kết quả kiểm thử:** Toàn bộ **5/5 bài kiểm tra** trong `tests/test_model.py` (`test_forward_shapes`, `test_forward_accepts_other_action_counts_and_channels`, `test_act_samples_valid_actions_with_matching_logp_and_value`, `test_initial_policy_is_close_to_uniform`, `test_gradients_reach_every_parameter`) đều **PASS**, đóng góp vào kết quả **68/68 PASS** toàn kho mã (`35/35` bài công khai gốc + `33` bài bổ sung của nhóm).
+- **Kết quả kiểm thử:** Toàn bộ **5/5 bài kiểm tra** trong `tests/test_model.py` (`test_forward_shapes`, `test_forward_accepts_other_action_counts_and_channels`, `test_act_samples_valid_actions_with_matching_logp_and_value`, `test_initial_policy_is_close_to_uniform`, `test_gradients_reach_every_parameter`) đều **PASS**, đóng góp vào kết quả **90/90 PASS** toàn kho mã (`35/35` bài công khai gốc + `55` bài bổ sung của nhóm, bao gồm `22` bài kiểm thử wrapper mê cung `tests/test_nhom_maze.py`).
 
 ---
 
 ### 1.2. Chủ trì Mục 2 – Thiết lập huấn luyện, Siêu tham số & Hiệu năng tính toán
 *(Định mức chuẩn: ~1,0 trang trong Báo cáo 8 trang.)*
 
-Nhóm sử dụng **cùng một cấu hình thuật toán PPO cốt lõi** trích từ `configs/default.yaml` cho toàn bộ 4 lượt chạy chính thức (Màn 1-1, Màn thưởng 1-2, Thí nghiệm đối chứng $\gamma = 0{,}99$, và Màn điểm thưởng 5-1), chỉ thay đổi có kiểm soát đúng tham số thí nghiệm (`level`, `init_from`, `gamma`, `num_envs`, `max_no_progress_steps`) nhằm đảm bảo tính so sánh công bằng và khả năng tái lập hoàn toàn từ tệp `config.yaml` của từng lần chạy (Bảng 2.1).
+Nhóm sử dụng **cùng một cấu hình thuật toán PPO cốt lõi** trích từ `configs/default.yaml` cho bốn lượt chạy chính thức (Màn 1-1, Màn thưởng 1-2, Thí nghiệm đối chứng $\gamma = 0{,}99$, và Màn điểm thưởng 5-1), và điều chỉnh có kiểm soát cho màn lâu đài mê cung **4-4** (`gamma = 0.97`, `lr = 1.5e-4`, `ent_coef = 0.005`, `target_kl = 0.02`, cùng wrapper định hình hành lang mê cung chỉ bật khi huấn luyện) nhằm đảm bảo tính so sánh công bằng và khả năng tái lập hoàn toàn từ tệp `config.yaml` của từng lần chạy (Bảng 2.1).
 
 **Bảng 2.1. Bảng tổng hợp siêu tham số PPO & môi trường (trích từ `configs/default.yaml` và `runs/*/config.yaml`).**
 
-| Nhóm | Tham số | Màn 1-1 (`run1`) | Màn 1-2 (`transfer`) | Ablation (`gamma099`) | Màn 5-1 (`transfer`, +10đ) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Màn & Khởi tạo** | `level` / `seed` | `1-1` / `1` | `1-2` / `1` | `1-1` / `1` | `5-1` / `1` |
-| | Khởi tạo trọng số | Ngẫu nhiên | `init_from`: ckpt 1-1 (`5M`) | Ngẫu nhiên | `init_from`: ckpt 1-1 (`5M`) |
-| **Thu dữ liệu** | `num_envs` $\times$ `num_steps` | `16 × 256 = 4096` | **`8`** `× 256 = 2048` | `16 × 256 = 4096` | **`8`** `× 256 = 2048` |
-| | `num_minibatches` $\times$ `update_epochs` | `8 × 4` (512 mẫu/MB) | `8 × 4` (256 mẫu/MB) | `8 × 4` (512 mẫu/MB) | `8 × 4` (256 mẫu/MB) |
-| | Tổng bước cấu hình / Thực chạy | `5.000.000` / `5.001.216` | `4.000.000` / `4.001.792` | `5.000.000` / `2.002.944`\* | `4.000.000` / `4.001.792` |
-| **Tối ưu PPO** | `lr` / `anneal_lr` / `adam_eps` | `2,5e-4` / `true` / `1e-5` | Như 1-1 | Như 1-1 (cùng lịch LR) | Như 1-1 |
-| | `gamma` ($\gamma$) / `gae_lambda` ($\lambda$) | **`0,9`** / `0,95` | `0,9` / `0,95` | **`0,99`** / `0,95` | `0,9` / `0,95` |
-| | `clip_coef` ($\epsilon$) / `clip_vloss` / `norm_adv` | `0,2` / `false` / `true` | Như 1-1 | Như 1-1 | Như 1-1 |
-| | `vf_coef` / `ent_coef` / `max_grad_norm` | `0,25` / `0,01` / `0,5` | Như 1-1 | Như 1-1 | Như 1-1 |
-| **Môi trường** | `actions` / `frame_skip` / `frame_stack` / `size` | `simple` (7) / 4 / 4 / 84 | Như 1-1 | Như 1-1 | Như 1-1 |
-| | `weights` `[x, time, death, coin, enemy]` | `[1, 1, 2, 0.05, 0.05]` | Như 1-1 | Như 1-1 | Như 1-1 |
-| | `noop_max` / `normalize_reward` | `30` / `true` | Như 1-1 | Như 1-1 | Như 1-1 |
-| | `max_no_progress_steps` (cắt kẹt) | `0` (tắt) | `0` (tắt) | `0` (tắt) | **`200`** (bật) |
-| **Giám sát** | `checkpoint_every` / `eval_episodes` | `500.000` / `5` | `500.000` / `5` | `500.000` / `5` | `500.000` / `5` |
+| Nhóm | Tham số | Màn 1-1 (`run1`) | Màn 1-2 (`transfer`) | Ablation (`gamma099`) | Màn 5-1 (`transfer`, +10đ) | Màn 4-4 (`v3_guide`, +10đ) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Màn & Khởi tạo** | `level` / `seed` | `1-1` / `1` | `1-2` / `1` | `1-1` / `1` | `5-1` / `1` | `4-4` / `1` |
+| | Khởi tạo trọng số | Ngẫu nhiên | `init_from`: ckpt 1-1 (`5M`) | Ngẫu nhiên | `init_from`: ckpt 1-1 (`5M`) | `init_from`: ckpt 1-1 (`5M`) |
+| **Thu dữ liệu** | `num_envs` $\times$ `num_steps` | `16 × 256 = 4096` | **`8`** `× 256 = 2048` | `16 × 256 = 4096` | **`8`** `× 256 = 2048` | `16 × 256 = 4096` |
+| | `num_minibatches` $\times$ `update_epochs` | `8 × 4` (512 mẫu/MB) | `8 × 4` (256 mẫu/MB) | `8 × 4` (512 mẫu/MB) | `8 × 4` (256 mẫu/MB) | `8 × 4` (512 mẫu/MB) |
+| | Tổng bước cấu hình / Thực chạy | `5.000.000` / `5.001.216` | `4.000.000` / `4.001.792` | `5.000.000` / `2.002.944`\* | `4.000.000` / `4.001.792` | `8.000.000` / `4.132.864`\*\* |
+| **Tối ưu PPO** | `lr` / `anneal_lr` / `adam_eps` | `2,5e-4` / `true` / `1e-5` | Như 1-1 | Như 1-1 (cùng lịch LR) | Như 1-1 | **`1,5e-4`** / `true` / `1e-5` |
+| | `gamma` ($\gamma$) / `gae_lambda` ($\lambda$) | **`0,9`** / `0,95` | `0,9` / `0,95` | **`0,99`** / `0,95` | `0,9` / `0,95` | **`0,97`** / `0,95` |
+| | `clip_coef` / `clip_vloss` / `norm_adv` | `0,2` / `false` / `true` | Như 1-1 | Như 1-1 | Như 1-1 | Như 1-1 |
+| | `vf_coef` / `ent_coef` / `max_grad_norm` / `target_kl` | `0,25` / `0,01` / `0,5` / tắt | Như 1-1 | Như 1-1 | Như 1-1 | `0,25` / **`0,005`** / `0,5` / **`0,02`** |
+| **Môi trường** | `actions` / `frame_skip` / `frame_stack` / `size` | `simple` (7) / 4 / 4 / 84 | Như 1-1 | Như 1-1 | Như 1-1 | Như 1-1 |
+| | `weights` `[x, time, death, coin, enemy]` | `[1, 1, 2, 0.05, 0.05]` | Như 1-1 | Như 1-1 | Như 1-1 | Như 1-1 |
+| | `noop_max` / `normalize_reward` | `30` / `true` | Như 1-1 | Như 1-1 | Như 1-1 | Như 1-1 |
+| | Mẹo huấn luyện thêm (`eval_mode=False`) | Tắt (`0`) | Tắt (`0`) | Tắt (`0`) | `max_no_progress=200` | `max_no_progress=250`, `loop_pen=15`, `guide_bonus=25` |
+| **Giám sát** | `checkpoint_every` / `eval_episodes` | `500.000` / `5` | `500.000` / `5` | `500.000` / `5` | `500.000` / `5` | **`250.000` / `10`** |
 
 *\*Run `gamma099` đặt `total_steps = 5.000.000` để giữ trùng khớp tuyệt đối lịch giảm tốc độ học (`linear_schedule`) với `run1` trên cửa sổ so sánh `0–2.000.000` bước, sau đó dừng ở `2.002.944` bước.*
+*\*\*Run `4-4` (`v3_guide_from_1_1`) dừng sớm tại `4.132.864` bước sau khi hai mốc đánh giá định kỳ liên tiếp (`3,75M` và `4,00M`) đạt `10/10` (`flag_rate = 1,00`); checkpoint nộp là bước `4.001.792`.*
 
 **Cấu hình phần cứng, hiệu năng SPS và phân tích nút thắt cổ chai CPU:**
 
 Các lần chạy được phân bổ song song trên hai nền tảng phần cứng để tối ưu thời gian trong sprint 14 ngày (Bảng 2.2):
-- **Máy trạm cá nhân (Laptop Người 2 — chạy `1-1 / run1`):** Windows 11, CPU **Intel Core i7-13650HX (14 nhân / 20 luồng)**, RAM **23,80 GB**, GPU **NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)**, Python `3.11.18`, PyTorch `2.6.0+cu124` (`CUDA = True`).
+- **Máy trạm cá nhân (Laptop Người 2 — chạy `1-1 / run1` và `4-4 / v3_guide`):** Windows 11, CPU **Intel Core i7-13650HX (14 nhân / 20 luồng)**, RAM **23,80 GB**, GPU **NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)**, Python `3.11.18`, PyTorch `2.6.0+cu124` (`CUDA = True`).
 - **Nền tảng đám mây (Kaggle — chạy `1-2 / transfer`, `gamma099`, `5-1 / transfer`):** Linux, **4 vCPU**, GPU NVIDIA T4 (`torch_threads = 4`, `device = auto`).
 
 **Bảng 2.2. Hiệu năng thực tế (SPS), số lần cập nhật và thời gian huấn luyện theo phần cứng.**
@@ -85,15 +86,16 @@ Các lần chạy được phân bổ song song trên hai nền tảng phần c�
 | **1-2 (`transfer`)** | Kaggle (4 vCPU + GPU T4) | `8` / `4` | 4.001.792 | 1.954 | **120,4** | ~9g 14p | **0,95** (19/20) |
 | **1-1 (`gamma099`)** | Kaggle (4 vCPU + GPU T4) | `16` / `4` | 2.002.944 | 489 | **125,1** | ~4g 27p | **0,70** (tại mốc 2M) |
 | **5-1 (`transfer`)** | Kaggle (4 vCPU) | `8` / `4` | 4.001.792 | 1.954 | **112,5** | ~9g 53p | **0,90** (18/20) |
+| **4-4 (`v3_guide`)** | Laptop i7-13650HX (14c/20t) + RTX 4060 | `16` / `2` | 4.132.864 | 1.009 | **309,9** | ~3g 42p | **0,95** (19/20) |
 
-*\*SPS tích lũy là giá trị `sps` ở dòng cuối `progress.csv` (`tổng số bước / tổng thời gian vòng lặp`, đã bao gồm đánh giá định kỳ 5 lượt và ghi video mỗi 500k bước); thời gian chạy = `tổng số bước / SPS tích lũy`.*
+*\*SPS tích lũy là giá trị `sps` ở dòng cuối `progress.csv` (`tổng số bước / tổng thời gian vòng lặp`, đã bao gồm đánh giá định kỳ và ghi video); thời gian chạy = `tổng số bước / SPS tích lũy`. Run 4-4 có SPS tích lũy thấp hơn 1-1 trên cùng máy do chạy đánh giá định kỳ 10 lượt mỗi 250k bước + quay 16 video (SPS tức thời trung vị đạt 409,1).*
 
 **Phân tích nút thắt cổ chai tính toán:**
-1. **Nút thắt nằm ở trình giả lập NES trên CPU, không phải ở mạng nơ-ron:** Dù cả máy trạm Người 2 (RTX 4060) và Kaggle (T4) đều có GPU rời để tăng tốc cập nhật mini-batch (`forward` 256 mẫu trên CUDA chỉ tốn **1,33 ms** tương đương ~192.000 khung/s, và `act` 16 mẫu chỉ tốn **2,43 ms**), tốc độ thực tế trên Laptop 14 nhân (`773,5 SPS`) vẫn nhanh gấp **~6,2 lần** Kaggle 4 vCPU (`120–125 SPS`). Nguyên nhân là mỗi môi trường `nes-py` chạy mô phỏng phần cứng NES đơn luồng hoàn toàn trên CPU (`frame_skip = 4` đòi hỏi 4 khung NES/bước tác tử).
+1. **Nút thắt nằm ở trình giả lập NES trên CPU, không phải ở mạng nơ-ron:** Dù cả máy trạm Người 2 (RTX 4060) và Kaggle (T4) đều có GPU rời để tăng tốc cập nhật mini-batch (`forward` 256 mẫu trên CUDA chỉ tốn **1,33 ms** tương đương ~192.000 khung/s, và `act` 16 mẫu chỉ tốn **2,43 ms**), tốc độ thực tế trên Laptop 14 nhân (`773,5 SPS` ở 1-1) vẫn nhanh gấp **~6,2 lần** Kaggle 4 vCPU (`120–125 SPS`). Nguyên nhân là mỗi môi trường `nes-py` chạy mô phỏng phần cứng NES đơn luồng hoàn toàn trên CPU (`frame_skip = 4` đòi hỏi 4 khung NES/bước tác tử).
 2. **Chiến lược tinh chỉnh `torch_threads` và `num_envs`:** Khi chạy trên GPU, đặt `torch_threads = 2` giúp nhường toàn bộ nhân CPU còn lại cho 16 tiến trình giả lập `AsyncVectorEnv` (`spawn` trên Windows, `forkserver` trên Linux). Ngược lại, trên Kaggle chỉ có 4 vCPU, giảm `num_envs` từ 16 xuống 8 tránh tranh chấp chuyển ngữ cảnh CPU (context switching), tuy nhiên kích thước lô giảm còn 2.048 mẫu khiến số lần cập nhật trên 4 triệu bước tăng lên 1.954 lần.
-3. **Đính chính quan trọng cần đồng bộ vào `docs/bao-cao/bao-cao-nhap.md` & `scripts/setup_table.py`:** Bản nháp hiện tại đang ghi nhầm nền tảng của `1-1 / run1` là *"Google Colab (GPU)"*; thực tế `runs/1-1/run1/config.yaml` (`run_dir: runs/1-1/run1`) được huấn luyện trực tiếp trên **Laptop Người 2 (`i7-13650HX 14c/20t + RTX 4060 8 GB`)**, khớp hoàn toàn lý giải vì sao `run1` đạt `773,5 SPS` vượt trội so với môi trường cloud 2–4 vCPU.
+3. **Đồng bộ hóa đã hoàn tất:** Thông tin phần cứng của `1-1 / run1` (Laptop i7-13650HX + RTX 4060), kết quả `4-4` (`0,95`), số liệu máy recheck (`Windows 11, Python 3.11.9, PyTorch 2.15.0+cpu`) và kết quả `90/90` test đã được đồng bộ vào `docs/bao-cao/bao-cao-nhap.md`, `docs/bao-cao/dan-y-slide.md`, `scripts/setup_table.py` và `results/bao_cao_so_lieu/`.
 
-*(Mục còn chờ điền chung cả nhóm: `[CẦN ĐIỀN TỪ NGƯỜI 4 / NHÓM: Số nhóm, họ tên + MSSV 4 thành viên & tỷ lệ đóng góp Mục 6; xác nhận tên CPU/phiên bản PyTorch của máy chạy recheck 1-1 đạt 1,00 trong Bảng 4]`.)*
+*(Mục hành chính còn chờ điền chung cả nhóm: `[CẦN ĐIỀN: Số nhóm, họ tên + MSSV 4 thành viên & tỷ lệ % đóng góp Mục 6]`.)*
 
 ---
 
@@ -145,6 +147,7 @@ Các lần chạy được phân bổ song song trên hai nền tảng phần c�
   | **1-1 (`run1`)** | Laptop i7-13650HX (14c) + RTX 4060 | 16 | 5,0M | **773,5** | ~1g 48p |
   | **1-2 (`transfer`)** | Kaggle (4 vCPU + GPU T4) | 8 | 4,0M | **120,4** | ~9g 14p |
   | **5-1 (`transfer`)** | Kaggle (4 vCPU) | 8 | 4,0M | **112,5** | ~9g 53p |
+  | **4-4 (`v3_guide`)** | Laptop i7-13650HX (14c) + RTX 4060 | 16 | 4,13M | **309,9** | ~3g 42p |
 
   *(Nhấn mạnh 1 dòng chốt cuối slide: Trình giả lập NES chạy đơn luồng CPU nên số nhân CPU mới là nút thắt cổ chai quyết định SPS; `tests/test_model.py` đạt **5/5 PASS**.)*
 
@@ -193,7 +196,7 @@ Các lần chạy được phân bổ song song trên hai nền tảng phần c�
    - **Đáp (~25 giây):** Mục tiêu cốt lõi là Deep RL **end-to-end từ điểm ảnh (pixel-to-action)** để mạng CNN tự học nhận diện vật cản, kẻ địch và khoảng cách nhảy từ khung hình thị giác — kỹ năng tổng quát hóa được sang màn mới như 1-2 và 5-1. Nếu đưa trực tiếp RAM hay `x_pos`, tác tử có thể "học vẹt" thuộc lòng kịch bản bấm nút theo tọa độ `x` mà không thực sự hiểu môi trường. Trong mã của nhóm, `x_pos` chỉ dùng cho reward và ghi log.
 
 3. **Hỏi: Vì sao tiêu chí đánh giá lại cố định 20 lượt, `seed=2026` với 0–30 bước NOOP và ngưỡng `flag_rate >= 0,8`?**
-   - **Đáp (~30 giây):** Trong NES, chu kỳ di chuyển của kẻ địch phụ thuộc vào thời điểm bắt đầu. `seed=2026` sinh ra đúng 20 độ trễ NOOP ngẫu nhiên từ 0 đến 30 bước giống hệt nhau cho mọi nhóm, tránh việc tác tử chỉ học thuộc một nhịp bấm duy nhất và đảm bảo chấm công bằng. Ngưỡng `0,8` (tối thiểu 16/20 lượt chạm cờ) với chính sách lấy mẫu ngẫu nhiên chứng minh chính sách đủ vững trước nhiễu, không phải thắng ăn may (nhóm đạt `0,95` ở 1-1, `0,95` ở 1-2 và `0,90` ở 5-1).
+   - **Đáp (~30 giây):** Trong NES, chu kỳ di chuyển của kẻ địch phụ thuộc vào thời điểm bắt đầu. `seed=2026` sinh ra đúng 20 độ trễ NOOP ngẫu nhiên từ 0 đến 30 bước giống hệt nhau cho mọi nhóm, tránh việc tác tử chỉ học thuộc một nhịp bấm duy nhất và đảm bảo chấm công bằng. Ngưỡng `0,8` (tối thiểu 16/20 lượt chạm cờ) với chính sách lấy mẫu ngẫu nhiên chứng minh chính sách đủ vững trước nhiễu, không phải thắng ăn may (nhóm đạt `0,95` ở 1-1, `0,95` ở 1-2, `0,90` ở 5-1 và `0,95` ở lâu đài mê cung 4-4).
 
 4. **Hỏi: Tại sao cùng checkpoint Màn 1-1 và `seed=2026`, máy Người 2 đánh giá ra `0,95` (19/20) còn máy Người 4 chạy lại ra `1,00` (20/20)?**
    - **Đáp (~30 giây):** `evaluate.py` dùng `torch.manual_seed(2026)` để lấy mẫu **ngẫu nhiên** từ phân phối `Categorical(logits)`. Sai khác số thực cực nhỏ ($\sim 10^{-7}$) giữa khác biệt phần cứng/thư viện (CPU vs CUDA, phiên bản BLAS/PyTorch) có thể làm lệch một hành động ở một bước nhạy cảm, kéo theo quỹ đạo phía sau tách nhánh. Tuy nhiên chênh lệch chỉ là ±1 lượt (`0,95` vs `1,00`), cả hai đều vượt xa ngưỡng `0,8` và Màn 1-2/5-1 trùng khớp từng lượt.
