@@ -1,6 +1,6 @@
 ﻿# Đóng gói bài nộp nhom-<số>.zip theo Mục 7 của đề.
 #   .\scripts\package_submission.ps1 -Nhom 5
-#   .\scripts\package_submission.ps1 -Nhom 5 -Report bao-cao.pdf -Slides trinh-chieu.pptx
+#   .\scripts\package_submission.ps1 -Nhom 5 -Report docs\bao-cao\bao-cao.pdf -Slides docs\bao-cao\slide\trinh-chieu.pdf
 #   .\scripts\package_submission.ps1 -Nhom 5 -OutDir $env:TEMP\thu-dong-goi
 # Nội dung: mọi tệp git đang theo dõi (mã nguồn, cấu hình, test, notebook, results/...), cộng thêm
 # config.yaml/progress.csv/evals.csv + checkpoint cuối của các run nộp, JSON và video của evaluate.py
@@ -31,10 +31,14 @@ $required = @(
     # 5-1, màn ngoài danh sách (điểm thưởng; transfer từ 1-1, 4M bước)
     "runs/5-1/transfer/config.yaml", "runs/5-1/transfer/progress.csv", "runs/5-1/transfer/evals.csv",
     "runs/5-1/transfer/checkpoints/step_004001792.pt",
+    # 4-4, màn ngoài danh sách thứ hai (điểm thưởng; transfer từ 1-1 + MazeCorridorGuide, 4M bước)
+    "runs/4-4/v3_guide_from_1_1/config.yaml", "runs/4-4/v3_guide_from_1_1/progress.csv",
+    "runs/4-4/v3_guide_from_1_1/evals.csv", "runs/4-4/v3_guide_from_1_1/checkpoints/step_004001792.pt",
     # đầu ra của evaluate.py (Mục 4)
     "results/man_1_1/ket-qua-1-1.json", "results/man_1_1/1-1.mp4",
     "results/man_1_2/ket-qua-1-2.json", "results/man_1_2/1-2.mp4",
     "results/man_5_1/ket-qua-5-1.json", "results/man_5_1/5-1.mp4",
+    "results/man_4_4/ket-qua-4-4.json", "results/man_4_4/4-4.mp4",
     "results/thi_nghiem_gamma/ket-qua-gamma099.json"
 )
 

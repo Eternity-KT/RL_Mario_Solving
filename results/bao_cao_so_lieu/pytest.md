@@ -1,7 +1,7 @@
 # Kết quả `pytest` (Mục 6.1)
 
-Lệnh: `.venv/Scripts/python.exe -m pytest -v` (Windows 11, Python 3.11.9, pytest 9.2.0, commit `1b2e82e`).
-Kết quả: **68 passed, 0 failed, 0 skipped trong 299,98 s (~5 phút)**. Bản đầy đủ: [`pytest_raw.txt`](pytest_raw.txt).
+Lệnh: `.venv/Scripts/python.exe -m pytest -v` (Windows 11, Python 3.11.9, torch 2.15.0+cpu, pytest 9.2.0, chạy ngày 2026-12-13 trên commit `cc649c5`).
+Kết quả: **90 passed, 0 failed, 0 skipped trong 47,08 s**. (Lần chạy trước trên commit `1b2e82e`: 68 passed trong 299,98 s; khác biệt là 22 bài `test_nhom_maze.py` thêm cho màn 4-4.) Bản đầy đủ: [`pytest_raw.txt`](pytest_raw.txt).
 
 ## Theo tệp kiểm thử
 
@@ -15,7 +15,8 @@ Kết quả: **68 passed, 0 failed, 0 skipped trong 299,98 s (~5 phút)**. Bản
 | `tests/test_nhom_wrappers.py` | wrappers — kiểm thử bổ sung của nhóm | nhóm | 8 | 8 | 0 |
 | `tests/test_nhom_ppo.py` | PPO — kiểm thử bổ sung của nhóm | nhóm | 11 | 11 | 0 |
 | `tests/test_nhom_pipeline.py` | pipeline — resume, `init_from`, evaluate tái lập, … | nhóm | 10 | 10 | 0 |
-| **Tổng** | | | **68** | **68** | **0** |
+| `tests/test_nhom_maze.py` | wrapper mê cung 4-4 (`MazeLoopPenalty`, `MazeCorridorGuide`) | nhóm | 22 | 22 | 0 |
+| **Tổng** | | | **90** | **90** | **0** |
 
 Số test tính theo mục pytest thu thập (một hàm có `@pytest.mark.parametrize` được tính thành nhiều test).
 

@@ -70,5 +70,5 @@ Theo dõi khi huấn luyện:
 ## 6. Giới hạn
 
 - Bảng cổng, `wrong_from` và `detour` là **riêng cho 4-4** (đo bằng tay trên trình giả lập). 7-4 và 8-4 có bảng ROM khác và chưa được đo.
-- Chưa chạy huấn luyện PPO đầy đủ với wrapper mới. Hiệu quả thật (flag_rate) và giá trị `bonus` tốt nhất cần xác nhận bằng một lần chạy, nên so sánh có/không `maze_guide_bonus` như một thí nghiệm của Mục 6.4.
+- Đã chạy huấn luyện PPO đầy đủ với wrapper mới: `runs/4-4/v3_guide_from_1_1` (transfer từ 1-1, `maze_guide_bonus=25`, `maze_loop_penalty=15`, γ = 0,97), checkpoint 4.001.792 bước đạt `flag_rate` = 0,95 theo giao thức chấm (bản chạy lại 1,00). Chưa có lần chạy đối chứng không có `maze_guide_bonus` cùng cấu hình.
 - Bẫy "đang nhảy ở khung kiểm tra" chỉ được dạy gián tiếp: mất thế năng và bị phạt vòng lặp ngay sau quyết định nhảy ≈ 5–8 bước, nằm trong tầm γ = 0,9.

@@ -1,0 +1,384 @@
+% Slide trình bày đồ án — Nhóm 5. Biên dịch (từ thư mục này):
+%   latexmk -xelatex trinh-chieu.tex      (hoặc chạy xelatex hai lần)
+% Beamer giao diện mặc định. Ghi chú người nói nằm trong \note{...}; muốn in kèm ghi chú thì
+% thêm \setbeameroption{show notes on second screen=right}.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\graphicspath{{hinh/}{../../../results/}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title{Dạy Mario vượt màn bằng PPO}
+\subtitle{Đồ án cuối kỳ — Học tăng cường, HK1 2026–2027}
+\author{Nhóm 5\\[2pt]\small Nguyễn Đức Minh (24022405) \quad Tạ Duy Khánh (24022364)\\
+  Nguyễn Gia Phát (24022424) \quad Đinh Văn Trường (24022478)}
+\date{}
+
+\newcommand{\flag}{\texttt{flag\_rate}}
+\newcommand{\demo}[2]{\begin{tabular}{@{}c@{}}\href{run:../../../results/#2}{\includegraphics[height=2.6cm]{frame_#1.png}}\\ \small Màn #1\end{tabular}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1
+\begin{frame}
+  \titlepage
+  \vspace{-1.2em}
+  \begin{center}\small
+  \begin{tabular}{cccc}
+    \toprule
+    1-1 & 1-2 (màn thưởng) & 5-1 (điểm thưởng) & 4-4 (điểm thưởng)\\
+    \midrule
+    \textbf{0,95} & \textbf{0,95} & \textbf{0,90} & \textbf{0,95}\\
+    \bottomrule
+  \end{tabular}\\[2pt]
+  \scriptsize \flag{} theo giao thức chấm: 20 lượt, seed 2026, ngưỡng 0,8
+  \end{center}
+  \note{Người 1 · 0:40. Mục tiêu và kết quả chính: cả bốn màn đều vượt ngưỡng 0,8.}
+\end{frame}
+
+% ---------------------------------------------------------------- 2
+\section{Cài đặt}
+\begin{frame}{Bài toán học tăng cường}
+  \centering
+  \begin{tikzpicture}[node distance=0.4cm,
+      b/.style={draw,rounded corners,align=center,minimum height=1.0cm,text width=2.0cm,font=\small},
+      a/.style={-{Stealth},thick}]
+    \node[b] (env) {Môi trường\\\scriptsize mo-supermario-v0};
+    \node[b,right=of env] (rgb) {Khung RGB\\\scriptsize $240\times256$};
+    \node[b,right=of rgb] (pre) {Tiền xử lý\\\scriptsize $4\times84\times84$ xám};
+    \node[b,right=of pre] (net) {Actor–critic\\\scriptsize $\pi(a\mid s),\ V(s)$};
+    \node[b,right=of net] (act) {Hành động\\\scriptsize 7 tổ hợp nút};
+    \draw[a] (env)--(rgb); \draw[a] (rgb)--(pre); \draw[a] (pre)--(net); \draw[a] (net)--(act);
+    \draw[a] (act.south) -- ++(0,-0.45) -| node[pos=0.25,below,font=\scriptsize]{phần thưởng véc-tơ $[x,\ \text{time},\ \text{death},\ \text{coin},\ \text{enemy}]$} (env.south);
+  \end{tikzpicture}
+
+  \vspace{0.6em}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Phần thưởng một số thực}\small
+        $w=[1;\,1;\,2;\,0{,}05;\,0{,}05]$: tiến sang phải và sống sót là chính, phạt chết gấp đôi.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Kết thúc khác bị cắt}\small
+        \emph{terminated}: chết, chạm cờ.\\ \emph{truncated}: hết giờ, kẹt; Mario vẫn sống.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Tiêu chí chấm}\small
+        20 lượt, seed 2026, NOOP 0–30, lấy mẫu từ chính sách; vượt khi \flag{} $\ge 0{,}8$.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \note{Người 1 · 0:50. Vòng lặp môi trường–tác tử; nhấn mạnh terminated khác truncated vì ảnh hưởng tới GAE.}
+\end{frame}
+
+% ---------------------------------------------------------------- 3
+\begin{frame}{Chuỗi wrapper tiền xử lý}
+  \footnotesize
+  gốc $\to$ DeathPenaltyFix $\to$ XPosWrapFix $\to$ ButtonActions $\to$ \alert{FrameSkip(4)} $\to$ [mẹo huấn luyện] $\to$ [RandomNoop]
+  $\to$ \alert{ScalarizeReward} $\to$ \alert{GrayResize(84)} $\to$ FrameStack(4)\\[2pt]
+  \scriptsize\alert{đỏ}: nhóm tự viết; [ngoặc vuông]: chỉ khi huấn luyện
+
+  \vspace{0.5em}
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[height=2.6cm]{frame_1-1.png}\
+      \raisebox{1.2cm}{$\to$}\
+      \begin{tabular}{@{}c@{\,}c@{}}
+        \includegraphics[height=1.25cm]{gray_0.png} & \includegraphics[height=1.25cm]{gray_1.png}\\[-1pt]
+        \includegraphics[height=1.25cm]{gray_2.png} & \includegraphics[height=1.25cm]{gray_3.png}
+      \end{tabular}\\
+      \scriptsize RGB $240\times256$ $\to$ 4 khung xám $84\times84$
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \small
+      \begin{itemize}
+        \item \textbf{FrameSkip 4}: lặp hành động, cộng phần thưởng, lấy max hai khung cuối để chống nhấp nháy sprite
+        \item \textbf{GrayResize}: xám theo độ sáng, thu về $84\times84$; xếp chồng 4 khung để thấy vận tốc
+        \item \textbf{ScalarizeReward}: tích vô hướng với $w$, giữ véc-tơ gốc trong \texttt{info}
+        \item Chỉ khi huấn luyện: NOOP 0–30, chuẩn hóa phần thưởng, cắt lượt khi kẹt (5-1, 4-4)
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Người 1 · 1:00. evaluate.py chạy eval\_mode nên không có mẹo huấn luyện.}
+\end{frame}
+
+% ---------------------------------------------------------------- 4
+\begin{frame}{Mạng actor–critic dùng chung thân CNN}
+  \centering
+  \begin{tikzpicture}[node distance=0.28cm,
+      b/.style={draw,rounded corners,align=center,minimum height=1.1cm,text width=1.6cm,font=\scriptsize},
+      a/.style={-{Stealth},thick}]
+    \node[b] (in) {Đầu vào\\$4\times84\times84$\\uint8, /255};
+    \node[b,right=of in] (c1) {Conv $8\times8$, s4\\$32\times20\times20$};
+    \node[b,right=of c1] (c2) {Conv $4\times4$, s2\\$64\times9\times9$};
+    \node[b,right=of c2] (c3) {Conv $3\times3$, s1\\$64\times7\times7$};
+    \node[b,right=of c3] (fc) {FC $3136\to512$\\ReLU};
+    \node[b,right=0.5cm of fc,yshift=0.75cm,fill=red!12,text width=2.1cm] (pi) {Đầu chính sách\\$512\to7$ logits};
+    \node[b,right=0.5cm of fc,yshift=-0.75cm,fill=teal!12,text width=2.1cm] (v) {Đầu giá trị\\$512\to1=V(s)$};
+    \draw[a] (in)--(c1); \draw[a] (c1)--(c2); \draw[a] (c2)--(c3); \draw[a] (c3)--(fc);
+    \draw[a] (fc.east)--(pi.west); \draw[a] (fc.east)--(v.west);
+  \end{tikzpicture}
+
+  \vspace{0.8em}
+  \begin{columns}[T]
+    \begin{column}{0.3\textwidth}\centering
+      {\LARGE\bfseries\alert{1,69 triệu}}\\ \small tham số (6,44 MiB FP32)
+    \end{column}
+    \begin{column}{0.3\textwidth}\centering
+      {\LARGE\bfseries\alert{99,8\%}}\\ \small tham số ở thân chung
+    \end{column}
+    \begin{column}{0.36\textwidth}\small
+      \begin{itemize}
+        \item Rẻ hơn hai mạng riêng; critic giúp thân học đặc trưng thị giác
+        \item Gradient hai đầu có thể xung đột nên hệ số giá trị chỉ 0,25
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Người 2 · 1:00. Nature CNN; ảnh giữ uint8 và chia 255 trong mạng nên bộ đệm nhẹ hơn 4 lần.}
+\end{frame}
+
+% ---------------------------------------------------------------- 5
+\begin{frame}{Khởi tạo và cấu hình huấn luyện}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \textbf{Khởi tạo trực giao}, bias 0, gain:\\[3pt]
+      \begin{tabular}{@{}ll@{}}
+        $\sqrt2$ & thân CNN, bù phần ReLU cắt\\
+        $0{,}01$ & đầu chính sách: logits $\approx 0$\\
+        $1{,}0$ & đầu giá trị (hồi quy)
+      \end{tabular}
+
+      \vspace{1em}
+      \centering
+      {\LARGE\bfseries\alert{$1{,}939 \approx \ln 7$}}\\
+      \small entropy ban đầu: chính sách gần đều trên 7 hành động
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \footnotesize
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        Tham số & 1-1\\
+        \midrule
+        Môi trường $\times$ đoạn & $16\times256=4096$\\
+        Mini-batch $\times$ epoch & $8\times4$ (32 bước gradient)\\
+        $\gamma$ / $\lambda$ / $\varepsilon$ & 0,9 / 0,95 / 0,2\\
+        Tốc độ học & $2{,}5\cdot10^{-4}\to0$ (tuyến tính)\\
+        Hệ số giá trị / entropy & 0,25 / 0,01\\
+        Tốc độ & 774 bước/s, 1 giờ 48 phút\\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.5em}
+      \footnotesize 1-2 và 5-1 chạy trên Kaggle 4 vCPU: 8 môi trường, khoảng 120 bước/s, gần 10 giờ cho 4 triệu bước.
+    \end{column}
+  \end{columns}
+  \note{Người 2 · 1:00. Tốc độ phụ thuộc số lõi CPU vì trình giả lập chạy trên CPU.}
+\end{frame}
+
+% ---------------------------------------------------------------- 6
+\begin{frame}{GAE: kết thúc khác bị cắt}
+  \begin{align*}
+    \delta_t &= r_t + \gamma\,(1-\mathrm{term}_t)\,V_{\text{next}} - V(s_t)\\
+    A_t &= \delta_t + \gamma\lambda\,(1-\mathrm{term}_t)(1-\mathrm{trunc}_t)\,A_{t+1},
+    \qquad \text{returns} = A + V
+  \end{align*}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Kết thúc (terminated): chết, chạm cờ}
+        \begin{itemize}
+          \item Không có tương lai: $V_{\text{next}} = 0$
+          \item Ngắt chuỗi lợi thế
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Bị cắt (truncated): hết giờ, kẹt}
+        \begin{itemize}
+          \item Mario vẫn sống: bootstrap từ $V(\texttt{final\_obs})$
+          \item Vẫn ngắt chuỗi vì bước sau đã là lượt mới
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.4em}
+  \footnotesize \texttt{AutoresetMode.SAME\_STEP}: \texttt{next\_obs} đã là đầu lượt mới, nên \texttt{train.py} lấy
+  \texttt{info["final\_obs"]} để tính $V$. $\gamma = 0{,}9$, $\lambda = 0{,}95$.
+  \note{Người 3 · 1:15. Nếu coi hết giờ là chết, critic học sai rằng trạng thái đó không có tương lai.}
+\end{frame}
+
+% ---------------------------------------------------------------- 7
+\begin{frame}{PPO: mục tiêu cắt và chẩn đoán}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \[
+        L_\pi = -\,\mathbb{E}\big[\min\big(r A,\ \mathrm{clip}(r, 0{,}8;\, 1{,}2)\,A\big)\big]
+      \]
+      \small
+      \begin{itemize}
+        \item $L = L_\pi + 0{,}25\,L_V - 0{,}01\,H$; lợi thế chuẩn hóa theo mini-batch
+        \item Cắt chuẩn gradient 0,5; Adam eps $10^{-5}$; tốc độ học giảm tuyến tính
+        \item approxKL $= \mathbb{E}[(r-1) - \log r] \ge 0$ (ước lượng k3)
+        \item clipfrac: tỉ lệ mẫu có $|r-1| > 0{,}2$
+      \end{itemize}
+      \vspace{0.3em}
+      Ở 1-1: approxKL trung bình \alert{0,0062}, cực đại 0,040, \alert{chưa lần nào} vượt 0,05.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=0.72\linewidth]{man_1_1/05_approx_kl.png}\\
+      \includegraphics[width=0.72\linewidth]{man_1_1/06_clipfrac.png}
+    \end{column}
+  \end{columns}
+  \note{Người 3 · 1:15. clipfrac đạt đỉnh khoảng 0,17 quanh 0,9 triệu bước rồi giảm khi tốc độ học giảm.}
+\end{frame}
+
+% ---------------------------------------------------------------- 8
+\section{Kết quả}
+\begin{frame}{Màn 1-1: vượt ngưỡng sau 0,84 triệu bước}
+  \begin{columns}[T]
+    \begin{column}{0.68\textwidth}
+      \includegraphics[width=\linewidth]{man_1_1/learning_curves_6_panel.png}\\
+      \scriptsize 5 triệu bước, 16 môi trường, khởi tạo ngẫu nhiên
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      {\LARGE\bfseries\alert{0,95}}\\ \small giao thức chấm (19/20); máy khác 1,00\\[0.8em]
+      {\LARGE\bfseries\alert{0,84 tr}}\\ \small bước: \flag{} huấn luyện $\ge 0{,}8$\\[0.8em]
+      \footnotesize Suy giảm quanh 3 triệu bước rồi hồi phục khi tốc độ học về 0: nên giữ checkpoint ở nhiều mốc.
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 0:50. Entropy giữ quanh 0,6, chính sách không sụp; đợt suy giảm không phải lỗi cập nhật vì approxKL vẫn thấp.}
+\end{frame}
+
+% ---------------------------------------------------------------- 9
+\begin{frame}{Màn thưởng 1-2: học chuyển giao từ 1-1}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \includegraphics[width=\linewidth]{man_1_2/learning_curves_6_panel.png}\\
+      \scriptsize 4 triệu bước, 8 môi trường, \texttt{init\_from} checkpoint 1-1
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{alertblock}{Lỗi đã sửa: \texttt{resume=}}\footnotesize
+        Kế thừa \texttt{global\_step} $\approx$ 5 triệu của 1-1 nên dừng ngay hoặc tốc độ học gần 0.
+        \texttt{init\_from=}: chỉ nạp trọng số, optimizer mới, đếm bước từ 0, có bài kiểm tra.
+      \end{alertblock}
+      \small
+      \begin{itemize}
+        \item Kẹt ở $x \approx 960$–$980$ hơn 1 triệu bước
+        \item Entropy tăng lại $0{,}62 \to 1{,}6$ rồi bứt phá
+        \item Giao thức chấm: \alert{0,95} (19/20)
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 1:00. Không có lần chạy 1-2 từ đầu nên không khẳng định chuyển giao tiết kiệm bao nhiêu bước.}
+\end{frame}
+
+% ---------------------------------------------------------------- 10
+\begin{frame}{Điểm thưởng: 5-1 và 4-4 (học chuyển giao từ 1-1)}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{man_4_4/ban_do_me_cung_4_4.png}\\
+      \scriptsize 4-4: xanh là hành lang đúng, đỏ là hành lang sai, khung trắng là chỗ kiểm tra
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \begin{tabular}{@{}ll@{}}
+        {\Large\bfseries\alert{0,90}} 5-1 & {\Large\bfseries\alert{0,95}} 4-4\\
+        \scriptsize 18/20, cắt lượt khi kẹt 200 bước & \scriptsize 19/20 (máy khác 20/20)
+      \end{tabular}
+
+      \vspace{0.5em}
+      \textbf{4-4: lâu đài mê cung}
+      \small
+      \begin{itemize}
+        \item Không \emph{đứng} đúng hành lang ở khung kiểm tra thì bị lùi 1024 px; chỗ phải rẽ nằm trước đó 45–80 bước
+        \item Cổng 2 cần đi trái khoảng 10 bước vào lỗ rộng 1 ô: tình cờ cỡ $3\cdot10^{-9}$
+        \item \textbf{MazeCorridorGuide}: thưởng theo thế năng $F = \gamma\Phi(s') - \Phi(s)$, chỉ khi huấn luyện; mạng vẫn chỉ nhìn khung hình
+        \item Kẹt ở $x \approx 1555$ gần 2 triệu bước, vượt 0,8 tại 3,27 triệu
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 1:10. Phạt bị lùi tới quá muộn: với gamma 0,9 chỉ còn dưới 0,5\% ở chỗ rẽ. Thế năng (Ng 1999) không đổi chính sách tối ưu. RAM chỉ dùng tính phần thưởng, đúng quy định 3.5.2.}
+\end{frame}
+
+% ---------------------------------------------------------------- 11
+\section{Phân tích}
+\begin{frame}{Thí nghiệm: $\gamma = 0{,}9$ so với $\gamma = 0{,}99$}
+  \small\textbf{Giả thuyết:} $\gamma$ lớn nhìn xa hơn ($\approx$100 so với 10 bước) nhưng lợi thế nhiễu hơn, nên hội tụ chậm hơn mà không tốt hơn rõ trên 1-1.
+
+  \centering
+  \includegraphics[width=0.95\linewidth]{thi_nghiem_gamma/07_gamma_compare.png}
+
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}\centering
+      {\large\bfseries\alert{+130–260 nghìn}}\\ \scriptsize bước để đạt \flag{} 0,5 / 0,8 / 0,9
+    \end{column}
+    \begin{column}{0.32\textwidth}\centering
+      {\large\bfseries\alert{0,92 so với 0,63}}\\ \scriptsize entropy tại 1 triệu bước
+    \end{column}
+    \begin{column}{0.32\textwidth}\centering
+      {\large\bfseries\alert{ngang nhau}}\\ \scriptsize ở 2 triệu bước; 1 seed nên giữ $\gamma = 0{,}9$
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 1:00. Cùng seed và lịch tốc độ học, chỉ đổi gamma. Checkpoint gamma 0,99 tại 2 triệu bước đạt 0,70.}
+\end{frame}
+
+% ---------------------------------------------------------------- 12
+\begin{frame}{Phân tích thất bại: Mario chết ở đâu}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\linewidth]{phan_tich_that_bai/08_failure_analysis.png}\\
+      \scriptsize Trái: $x$ cuối lượt khi đánh giá định kỳ. Phải: vị trí thất bại trong 100 lượt thêm (seed 7).
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      {\Large\bfseries\alert{0,97}} 1-1 \quad {\Large\bfseries\alert{0,92}} 1-2\\
+      \scriptsize trên 100 lượt mỗi màn\\[0.5em]
+      \small
+      \begin{itemize}
+        \item 1-1: cả 3 lượt thua ở $x \approx 1800$, có thể do Goomba
+        \item 1-2: Goomba, cây ăn thịt; 1 lượt kẹt cạnh ống cao ở $x \approx 2674$
+        \item ``Bức tường'' khi huấn luyện: 1-2 ở $x \approx 970$, 4-4 ở $x \approx 1555$
+        \item Lượt thua còn lại: lấy mẫu ngẫu nhiên chọn sai đúng chỗ nguy hiểm
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 0:40. Môi trường không báo nguyên nhân chết; suy ra từ vị trí và khung hình cuối.}
+\end{frame}
+
+% ---------------------------------------------------------------- 13
+\section{Kết luận}
+\begin{frame}{Demo và kết luận}
+  \centering
+  \demo{1-1}{man_1_1/1-1.mp4}\ \demo{1-2}{man_1_2/1-2.mp4}\ \demo{5-1}{man_5_1/5-1.mp4}\ \demo{4-4}{man_4_4/4-4.mp4}\\
+  \scriptsize bấm vào ảnh để mở video (\texttt{results/man\_*/*.mp4})
+
+  \vspace{0.6em}
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Kết thúc $\ne$ bị cắt}\footnotesize
+        Xử lý đúng truncated trong GAE quyết định chất lượng critic
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Theo dõi chẩn đoán}\footnotesize
+        approxKL, clipfrac, entropy báo lần chạy hỏng sớm hơn lợi tức
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Hiểu môi trường}\footnotesize
+        4-4 chỉ vượt được sau khi đo cơ chế cổng và định hình phần thưởng đúng chỗ
+      \end{block}
+    \end{column}
+  \end{columns}
+  \note{Người 4 · 1:00. Mở video 4-4 trước, còn giờ thì 1-2. Hướng tiếp: thêm seed cho gamma, chạy 1-2 từ đầu, đưa 8-1 (0,75) qua ngưỡng.}
+\end{frame}
+
+\end{document}
