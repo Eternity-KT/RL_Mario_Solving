@@ -7,7 +7,6 @@
 Xuất 07_gamma_compare.png (300 DPI) và gamma_compare_summary.txt (bảng số liệu dùng cho báo cáo).
 """
 import argparse
-import csv
 from pathlib import Path
 
 import matplotlib
@@ -15,6 +14,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+
+if __package__:
+    from ._gamma_series import read, smooth
+else:
+    from _gamma_series import read, smooth
 
 COLORS = ["#257de0", "#f47230"]  # bảng màu phân loại: slot 1 (xanh), slot 2 (cam)
 STYLES = ["-", "--"]  # mã hóa phụ, không phân biệt chỉ bằng màu
@@ -24,20 +28,6 @@ PANELS = [
     ("flag_rate", "Tỉ lệ chạm cờ khi train (100 lượt)", 0.8),
     ("entropy", "Entropy chính sách", None),
 ]
-
-
-def read(path, max_steps):
-    with open(path, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if int(r["global_step"]) <= max_steps * 1.01]
-    return rows
-
-
-def smooth(y, w):
-    if w <= 1 or len(y) < w:
-        return y
-    k = np.ones(w) / w
-    pad = np.concatenate([np.full(w - 1, y[0]), y])
-    return np.convolve(pad, k, mode="valid")
 
 
 def first_reach(steps, y, th):

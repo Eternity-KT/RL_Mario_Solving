@@ -22,7 +22,7 @@ jobs:
         with:
           python-version-file: ".python-version"
           cache: pip
-          # Dự án không còn requirements.txt (mặc định của cache pip); khóa cache theo pyproject.toml.
+          # pyproject.toml là nguồn khai báo phụ thuộc của gói.
           cache-dependency-path: pyproject.toml
 
       - name: Install build tools and system dependencies
@@ -44,6 +44,6 @@ jobs:
         run: python -c "import torch, gymnasium, nes_py, gym_super_mario_bros, mo_gymnasium, cv2, omegaconf; print('torch', torch.__version__, '| gymnasium', gymnasium.__version__)"
 
       # Gồm 35 bài công khai của đề (test_wrappers/model/gae/ppo/pipeline) và các bài bổ sung của nhóm
-      # (tests/test_nhom_*.py). Trước khi cài xong các phần TODO, bước này đỏ là bình thường.
+      # (tests/test_nhom_*.py) cùng các test hồi quy.
       - name: Run pytest
         run: python -m pytest -v --durations=10

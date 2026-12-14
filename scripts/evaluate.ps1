@@ -8,12 +8,14 @@ param(
     [string]$Level = "",
     [int]$Episodes = 20,
     [int]$Seed = 2026,
-    [switch]$NoVideo
+    [switch]$NoVideo,
+    [string]$PythonExe = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$py = Join-Path $root ".venv\Scripts\python.exe"
+. "$PSScriptRoot\python_env.ps1"
+$py = Resolve-ProjectPython -RepoRoot $root -PythonExe $PythonExe
 
 if (-not $Ckpt) {
     if (-not $Run) { Write-Host "Cần -Run hoặc -Ckpt." -ForegroundColor Red; exit 1 }

@@ -20,7 +20,12 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Gpu   # có GPU NVID
 
 **Linux / macOS / WSL / Colab**: `bash scripts/setup.sh` (Ubuntu cần `sudo apt install build-essential` trước).
 
-Lúc đầu `pytest -q` báo nhiều lỗi `NotImplementedError`. Đó là các phần TODO, không phải lỗi cài đặt.
+Sau khi cài, chạy `python -m pip check` và `python -m pytest -q` để xác minh môi trường.
+
+Trên Windows, các script train, evaluate, smoke và archive nhận `-PythonExe`.
+Khi bỏ tham số, script ưu tiên virtualenv đang kích hoạt, rồi đến môi trường
+Conda có tên khác `base` và cuối cùng là `.venv` của repo. Script setup mặc định tạo hoặc dùng
+`.venv`. Dùng `-PythonExe` với setup khi muốn cài vào một môi trường có sẵn.
 
 ## 2. Phân nhánh Git
 
@@ -31,7 +36,7 @@ Mỗi người làm trên nhánh riêng (đặt tên tự do), tách từ nhánh
 | 1 | `mario_ppo/wrappers.py`, `mario_ppo/env.py` (mẹo) | `tests/test_wrappers.py` (7 bài) | `tests/test_nhom_wrappers.py` (8 bài) |
 | 2 | `mario_ppo/model.py` | `tests/test_model.py` (5 bài) | (chưa cần) |
 | 3 | `mario_ppo/ppo.py` | `tests/test_gae.py` (8 bài), `tests/test_ppo.py` (10 bài) | `tests/test_nhom_ppo.py` (11 bài) |
-| 4 | `train.py`, `configs/`, `scripts/`, `tests/` | `tests/test_pipeline.py` (5 bài), toàn bộ `pytest -q` (**35 bài công khai**) | `tests/test_nhom_pipeline.py` (9 bài); tổng `pytest -q` là **63 bài** |
+| 4 | `train.py`, `configs/`, `scripts/`, `tests/` | `tests/test_pipeline.py` và toàn bộ `pytest -q` | `tests/test_nhom_pipeline.py` và các test tích hợp bổ sung. Dùng `python -m pytest --collect-only -q` để đếm test của commit hiện tại. |
 
 **Bài bổ sung `tests/test_nhom_*.py`** do Người 4 viết để bắt các lỗi mà 35 bài công khai để lọt (đã thử cài sai
 mà bài công khai vẫn PASS), ví dụ: `ppo_update` quên `zero_grad` / `clip_grad_norm_` / không xáo trộn, `ppo_loss`
@@ -44,7 +49,7 @@ Quy tắc:
 - **Không sửa** `mario_ppo/evaluate.py` (script chấm điểm) và 5 tệp bài kiểm tra công khai
   `tests/test_{wrappers,model,gae,ppo,pipeline}.py` (giữ y nguyên bản của đề). Bài bổ sung `tests/test_nhom_*.py`
   do Người 4 quản lý; thấy bài bổ sung nào sai thì báo Người 4.
-- Không commit `.venv/`, `runs/`, `*.pt`, video. `.gitignore` đã chặn sẵn. Checkpoint chia sẻ qua Drive.
+- Giữ môi trường local và kết quả chạy phát sinh ngoài commit. Một số cấu hình, log và checkpoint đã được Git theo dõi để tái lập hoặc nộp bài. Dùng `git ls-files runs results` trước khi thay đổi tệp trong hai thư mục này.
 
 Thứ tự làm gợi ý (theo README): `test_wrappers` → `test_model` → `test_gae` → `test_ppo` → `test_pipeline`.
 Ba phần của Người 1, 2, 3 **độc lập** với nhau (mỗi test chỉ gọi đúng tệp của mình), nên làm song song được.
@@ -72,8 +77,10 @@ Ví dụ:
 python scripts\run_summary.py runs\1-1\run1                          # xem tiến độ
 .\scripts\evaluate.ps1 -Run runs/1-1/run1                            # tự lấy checkpoint tốt nhất
 .\scripts\archive_run.ps1 -Run runs/1-1/run1 -Zip
-.\scripts\train.ps1 -Level 1-2 -Name transfer -Steps 5000000 -Resume runs/1-1/run1/checkpoints/step_003500000.pt
+.\scripts\train.ps1 -Level 1-2 -Name transfer -Steps 5000000 -InitFrom runs/1-1/run1/checkpoints/step_005001216.pt
 ```
+
+`-Resume` khôi phục trọng số, optimizer và số bước để tiếp tục cùng run. `-InitFrom` chỉ chuyển trọng số khi bắt đầu một run mới.
 
 ## 4. Ghi chú khi khảo sát `configs/default.yaml`
 

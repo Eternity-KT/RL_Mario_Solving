@@ -4,7 +4,8 @@
 # Yêu cầu: Python 3.10-3.12 (khuyên 3.11) và Microsoft C++ Build Tools (để biên dịch nes-py).
 param(
     [string]$Python = "3.11",
-    [switch]$Gpu
+    [switch]$Gpu,
+    [string]$PythonExe = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -13,12 +14,13 @@ Set-Location $root
 function Fail($msg) { Write-Host "LỖI: $msg" -ForegroundColor Red; exit 1 }
 
 # 1. Tạo .venv
-if (-not (Test-Path ".venv\Scripts\python.exe")) {
+if (-not $PythonExe -and -not (Test-Path ".venv\Scripts\python.exe")) {
     Write-Host "== Tạo .venv bằng Python $Python"
     py "-$Python" -m venv .venv
     if ($LASTEXITCODE -ne 0) { Fail "không tìm thấy Python $Python (py -0 để xem các bản đã cài)" }
 }
-$py = ".venv\Scripts\python.exe"
+. "$PSScriptRoot\python_env.ps1"
+$py = Resolve-ProjectPython -RepoRoot $root -PythonExe $PythonExe -UseRepoVenv
 & $py --version
 
 # 2. Cài thư viện
@@ -41,6 +43,7 @@ Write-Host "== Kiểm tra import"
 & $py -c "import torch, gymnasium, nes_py, gym_super_mario_bros, mo_gymnasium, numpy; print('torch', torch.__version__, '| cuda', torch.cuda.is_available(), '| gymnasium', gymnasium.__version__, '| numpy', numpy.__version__)"
 if ($LASTEXITCODE -ne 0) { Fail "import thất bại" }
 
-Write-Host "== pytest (ban đầu nhiều bài báo NotImplementedError là bình thường)"
+Write-Host "== pytest"
 & $py -m pytest -q --no-header -rN | Select-Object -Last 3
-Write-Host "`nXong. Kích hoạt môi trường: .\.venv\Scripts\Activate.ps1" -ForegroundColor Green
+if ($LASTEXITCODE -ne 0) { Fail "pytest thất bại" }
+Write-Host "`nPython: $py" -ForegroundColor Green

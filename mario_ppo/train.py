@@ -1,4 +1,4 @@
-"""Vòng huấn luyện PPO (CÓ SẴN). Gọi các phần nhóm tự cài: make_env/wrappers, ActorCritic, compute_gae, ppo_update.
+"""Thu rollout, cập nhật mạng bằng PPO, ghi thống kê và lưu checkpoint.
 
     python -m mario_ppo.train                                  # cấu hình mặc định configs/default.yaml
     python -m mario_ppo.train level=1-4 algo.total_steps=8000000 # ghi đè bất kỳ khóa nào
@@ -38,22 +38,26 @@ def _make_vec_env(env_cfg, level, num_envs, seed):
 
 
 class _CSV:
+    """Mở tệp khi có dòng đầu tiên và ghi nối khi tiếp tục một run."""
+
     def __init__(self, path):
-        self.path, self.f, self.w = Path(path), None, None
+        self.path = Path(path)
+        self.stream = None
+        self.writer = None
 
     def write(self, row):
-        if self.w is None:
+        if self.writer is None:
             new = not self.path.exists()
-            self.f = open(self.path, "a", newline="")
-            self.w = csv.DictWriter(self.f, fieldnames=list(row))
+            self.stream = self.path.open("a", newline="")
+            self.writer = csv.DictWriter(self.stream, fieldnames=list(row))
             if new:
-                self.w.writeheader()
-        self.w.writerow(row)
-        self.f.flush()
+                self.writer.writeheader()
+        self.writer.writerow(row)
+        self.stream.flush()
 
     def close(self):
-        if self.f:
-            self.f.close()
+        if self.stream is not None:
+            self.stream.close()
 
 
 def _device(name):
@@ -63,7 +67,45 @@ def _device(name):
     return torch.device(name)
 
 
-def train(cfg):
+def _restore_checkpoint(model, optimizer, cfg, device) -> int:
+    import torch
+
+    if cfg.resume:
+        checkpoint = torch.load(cfg.resume, map_location=device, weights_only=False)
+        model.load_state_dict(checkpoint["model"])
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        step = checkpoint["global_step"]
+        print(f"resumed from {cfg.resume} at step {step}")
+        return step
+
+    if cfg.get("init_from"):
+        # Chuyển màn với trọng số cũ và lịch học bắt đầu từ bước 0.
+        checkpoint = torch.load(cfg.init_from, map_location=device, weights_only=False)
+        model.load_state_dict(checkpoint["model"])
+        print(
+            f"initialized weights from {cfg.init_from} "
+            f"(source step {checkpoint.get('global_step')}); step reset to 0"
+        )
+    return 0
+
+
+def _progress_row(global_step, sps, lr, stats, recent):
+    # Khi chưa có lượt kết thúc, giữ NaN để biểu đồ phân biệt với reward bằng 0.
+    episodes = np.array(recent, dtype=float) if recent else np.full((1, 4), np.nan)
+    return {
+        "global_step": global_step,
+        "sps": round(sps, 1),
+        "lr": lr,
+        **{key: round(float(value), 5) for key, value in stats.items()},
+        "episodes": len(recent),
+        "ep_return": round(float(episodes[:, 0].mean()), 3),
+        "ep_length": round(float(episodes[:, 1].mean()), 1),
+        "x_pos": round(float(episodes[:, 2].mean()), 1),
+        "flag_rate": round(float(episodes[:, 3].mean()), 3),
+    }
+
+
+def train(cfg) -> Path:
     """Huấn luyện theo cấu hình OmegaConf `cfg`; trả đường dẫn run_dir."""
     import torch
 
@@ -89,19 +131,7 @@ def train(cfg):
     n_actions = len(ACTION_SETS[cfg.env.actions])
     model = ActorCritic(n_actions, in_channels=cfg.env.frame_stack, **cfg_dict.get("model", {})).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr, eps=a.adam_eps)
-    global_step = 0
-    if cfg.resume:
-        ck = torch.load(cfg.resume, map_location=device, weights_only=False)
-        model.load_state_dict(ck["model"])
-        opt.load_state_dict(ck["optimizer"])
-        global_step = ck["global_step"]
-        print(f"resumed from {cfg.resume} at step {global_step}")
-    elif cfg.get("init_from"):
-        # Transfer learning: chỉ lấy trọng số mạng; optimizer mới, đếm bước từ 0 để lịch LR chạy đủ
-        # (resume= sẽ khôi phục global_step của màn cũ, khiến vòng lặp thoát ngay hoặc LR gần 0).
-        ck = torch.load(cfg.init_from, map_location=device, weights_only=False)
-        model.load_state_dict(ck["model"])
-        print(f"initialized weights from {cfg.init_from} (source step {ck.get('global_step')}); step reset to 0")
+    global_step = _restore_checkpoint(model, opt, cfg, device)
 
     progress, evals = _CSV(run / "progress.csv"), _CSV(run / "evals.csv")
     envs = _make_vec_env(env_cfg, cfg.level, a.num_envs, cfg.seed)
@@ -173,12 +203,7 @@ def train(cfg):
 
             # ---- ghi nhật ký ----
             sps = (global_step - step_start) / (time.perf_counter() - t_start)
-            ep = np.array(recent, dtype=float) if recent else np.full((1, 4), np.nan)
-            row = {"global_step": global_step, "sps": round(sps, 1), "lr": lr,
-                   **{k: round(float(v), 5) for k, v in stats.items()},
-                   "episodes": len(recent), "ep_return": round(float(ep[:, 0].mean()), 3),
-                   "ep_length": round(float(ep[:, 1].mean()), 1), "x_pos": round(float(ep[:, 2].mean()), 1),
-                   "flag_rate": round(float(ep[:, 3].mean()), 3)}
+            row = _progress_row(global_step, sps, lr, stats, recent)
             progress.write(row)
             print(f"step {global_step:>9d}  sps {sps:6.1f}  return {row['ep_return']:8.2f}  "
                   f"x {row['x_pos']:7.1f}  flag {row['flag_rate']:.2f}  kl {row.get('approx_kl', 0):.4f}", flush=True)
