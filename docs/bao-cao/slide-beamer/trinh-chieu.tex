@@ -1,0 +1,406 @@
+% Slide thuyết trình bài tập lớn cuối kỳ - Nhóm 5.
+% Biên dịch bằng pdfLaTeX, chạy 2 lần (lần 2 để có mục lục):  pdflatex trinh-chieu.tex
+\documentclass[11pt]{beamer}
+\usetheme{Madrid}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{graphicx}
+\usepackage{fontawesome5}
+\usepackage{pifont}
+\usepackage{xspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+
+\graphicspath{{hinh/}{../slide/hinh/}{../../../results/phan_tich_that_bai/khung_hinh/}}
+
+\setbeamertemplate{section in toc}[sections numbered]
+
+% Màu trùng với màu đường trong biểu đồ
+\definecolor{xanh}{HTML}{2B4FB3}
+\definecolor{cam}{HTML}{E07B00}
+\definecolor{tim}{HTML}{7D3C98}
+\definecolor{dodam}{HTML}{C0392B}
+\definecolor{xanhla}{HTML}{1E8449}
+
+\newcommand{\ra}{\ensuremath{\rightarrow}\xspace}
+\newcommand{\ic}[1]{\textcolor{xanh}{#1}}
+\newcommand{\dung}{\textcolor{xanhla}{\ding{51}}}
+\newcommand{\sai}{\textcolor{dodam}{\ding{55}}}
+
+\title[Dạy Mario vượt màn bằng PPO]{BÁO CÁO BÀI TẬP LỚN CUỐI KỲ:\\ DẠY MARIO VƯỢT MÀN BẰNG PPO}
+\subtitle{Học phần Học tăng cường}
+\author[Nhóm 5]{Nguyễn Đức Minh - 24022405\\
+  Tạ Duy Khánh - 24022364\\
+  Nguyễn Gia Phát - 24022424\\
+  Đinh Văn Trường - 24022478}
+\institute[UET-VNU]{\footnotesize Viện Trí tuệ nhân tạo\\ Trường ĐH Công nghệ -- ĐHQGHN}
+\date[14/12/2026]{}
+
+\begin{document}
+
+% ------------------------------------------------------------------ 1
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ------------------------------------------------------------------ 2
+\begin{frame}{Nội dung}
+  \tableofcontents[hideallsubsections]
+\end{frame}
+
+% ------------------------------------------------------------------ 3
+\section{Bài toán}
+\begin{frame}{1. Bài toán: dạy máy tự chơi Mario}
+  \centering
+  \begin{tikzpicture}[>=Stealth, line width=1.1pt]
+    \node (game) {\includegraphics[height=2.4cm]{frame_1-1}};
+    \node[below=0.5mm of game, font=\small\bfseries] {Trò chơi};
+    \node[circle, draw=xanh, fill=xanh!8, minimum size=2.1cm, right=3.6cm of game] (ai)
+      {\fontsize{30}{30}\selectfont\textcolor{xanh}{\faRobot}};
+    \node[below=0.5mm of ai, font=\small\bfseries] {Máy chơi};
+    \draw[->, xanh] (game.north east) to[bend left=28]
+      node[above, font=\small, text=black] {nhìn ảnh màn hình} (ai.north west);
+    \draw[->, xanhla] (game.east) --
+      node[above, font=\small, text=black] {được / mất điểm} (ai.west);
+    \draw[->, cam] (ai.195) to[bend left=28]
+      node[below, font=\small, text=black] {bấm nút} (game.south east);
+  \end{tikzpicture}
+
+  \vspace{1mm}
+  \begin{columns}[T]
+    \column{0.47\textwidth}
+    \begin{block}{Thế nào là qua màn?}
+      Chạm cờ ít nhất \textbf{16/20} ván
+    \end{block}
+    \column{0.47\textwidth}
+    \begin{block}{Các màn đã làm}
+      \textbf{1-1} (bắt buộc)\\ \textbf{1-2, 5-1, 4-4} (làm thêm)
+    \end{block}
+  \end{columns}
+
+  \vspace{2mm}
+  {\small Máy không được dạy luật chơi: tự thử, sai rồi giỏi dần.}
+\end{frame}
+
+% ------------------------------------------------------------------ 4
+\section{Cách làm}
+\begin{frame}{2.1 Làm gọn ảnh trước khi đưa cho máy}
+  \centering
+  \begin{tikzpicture}[>=Stealth, line width=1.1pt]
+    \node (rgb) {\includegraphics[height=2.3cm]{frame_1-1}};
+    \node[below=0.5mm of rgb, font=\footnotesize] {Ảnh gốc: có màu, to};
+    \node[right=1.9cm of rgb] (g) {\includegraphics[height=1.45cm]{gray_0}};
+    \node[below=0.5mm of g, font=\footnotesize] {Ảnh xám, nhỏ};
+    \draw[->, xanh] (rgb) -- node[above, font=\footnotesize, align=center, text=black] {bỏ màu\\thu nhỏ} (g);
+    \coordinate (s) at ($(g)+(3.3,0)$);
+    \foreach \k/\d in {3/0.42, 2/0.28, 1/0.14, 0/0} {
+      \node[draw=gray, inner sep=0pt] at ($(s)+(\d,\d)$) {\includegraphics[height=1.45cm]{gray_\k}};
+    }
+    \node[font=\footnotesize] at ($(s)+(0.2,-1.05)$) {4 ảnh liền nhau};
+    \draw[->, xanh] (g) -- node[above, font=\footnotesize, align=center, text=black] {ghép\\4 ảnh} ($(s)+(-0.85,0)$);
+  \end{tikzpicture}
+
+  \vspace{4mm}
+  \begin{itemize}\setlength{\itemsep}{2mm}
+    \item Ảnh nhẹ đi khoảng \textbf{26 lần} \ra máy học nhanh hơn
+    \item Xem 4 ảnh liền nhau \ra biết Mario đang \textbf{bay lên} hay \textbf{rơi xuống}
+    \item Mỗi lần bấm nút \ra giữ nút đó trong \textbf{4 khung hình}
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------ 5
+\newcommand{\hang}[6]{%
+  \node[anchor=east, font=\small] at (3.6,#1) {#3\quad\textcolor{#5}{#2}};
+  \fill[#5] (3.8,#1-0.17) rectangle ++(#4,0.34);
+  \node[anchor=west, font=\small\bfseries, text=#5] at (3.9+#4,#1) {#6};
+}
+\begin{frame}{2.2 Chấm điểm cho Mario}
+  \centering
+  \begin{tikzpicture}
+    \hang{0}{\faArrowRight}{Đi sang phải}{2.4}{xanhla}{cộng điểm}
+    \hang{-0.6}{\faHourglassHalf}{Để thời gian trôi}{2.4}{cam}{trừ điểm}
+    \hang{-1.2}{\faSkull}{Chết}{4.8}{dodam}{trừ gấp đôi}
+    \hang{-1.8}{\faCoins}{Nhặt xu}{0.12}{gray}{cộng rất ít}
+    \hang{-2.4}{\faGhost}{Hạ quái}{0.12}{gray}{cộng rất ít}
+  \end{tikzpicture}
+
+  \vspace{3mm}
+  \begin{exampleblock}{Ý tưởng}
+    Ưu tiên \textbf{đi tới} và \textbf{sống sót}. Xu và quái chỉ cộng chút xíu
+    \ra Mario không mải mê ăn xu.
+  \end{exampleblock}
+
+  \vspace{1mm}
+  \raggedright{\small Lúc tập: đầu mỗi ván đứng yên ngẫu nhiên vài bước
+  \ra không học thuộc lòng một nhịp chạy.}
+\end{frame}
+
+% ------------------------------------------------------------------ 6
+\begin{frame}{2.3 Bộ não của Mario: mạng nơ-ron và PPO}
+  \centering
+  \begin{tikzpicture}[>=Stealth, line width=1pt,
+      hop/.style={draw=xanh, fill=xanh!7, rounded corners=3pt, align=center,
+                  font=\small, inner sep=4pt}]
+    \node[hop, minimum height=1.5cm] (in) {4 ảnh xám};
+    \node[hop, minimum height=1.5cm, right=0.8cm of in] (cnn)
+      {Mạng nơ-ron\\{\footnotesize 3 lớp tích chập}};
+    \node[hop, anchor=west, minimum height=0.75cm, fill=cam!12, draw=cam]
+      (pi) at ($(cnn.east)+(1.0,0.55)$) {Chọn nút \footnotesize(7 cách)};
+    \node[hop, anchor=west, minimum height=0.75cm, fill=xanhla!10, draw=xanhla]
+      (v) at ($(cnn.east)+(1.0,-0.55)$) {Đoán điểm sắp nhận};
+    \draw[->] (in) -- (cnn);
+    \draw[->] (cnn.east) -- (pi.west);
+    \draw[->] (cnn.east) -- (v.west);
+  \end{tikzpicture}
+
+  \vspace{3mm}
+  \begin{columns}[T]
+    \column{0.64\textwidth}
+    \begin{block}{PPO dạy máy thế nào?}
+      \begin{itemize}\setlength{\itemsep}{1.5mm}
+        \item Nút vừa bấm \textbf{tốt hơn} mong đợi \ra bấm nhiều hơn,
+          \textbf{tệ hơn} \ra bớt lại
+        \item Mỗi lần chỉ sửa \textbf{một chút} (tối đa 20\%)
+          \ra không ``học quá tay''
+      \end{itemize}
+    \end{block}
+    \column{0.31\textwidth}
+    \begin{exampleblock}{Kiểm tra mã}
+      \centering
+      {\Huge\bfseries 90/90}\\[1mm]
+      bài kiểm thử đạt \dung
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 7
+\section{Huấn luyện}
+\newcommand{\gio}[5]{%
+  \node[anchor=east, font=\small\bfseries] at (-0.15,#1) {#2};
+  \fill[#5] (0,#1-0.2) rectangle (#3,#1+0.2);
+  \node[anchor=west, font=\small] at (#3+0.1,#1) {#4};
+}
+\begin{frame}{3.1 Tập luyện: trên máy nào, mất bao lâu?}
+  \begin{columns}[T]
+    \column{0.5\textwidth}\centering
+    {\Large\textbf{8--16}}\\ ván chơi cùng lúc
+    \column{0.5\textwidth}\centering
+    {\Large\textbf{4--5 triệu}}\\ bước tập mỗi màn
+  \end{columns}
+
+  \vspace{4mm}
+  \centering
+  \begin{tikzpicture}
+    \gio{0}{1-1}{1.1}{$\approx$ 2 giờ \textcolor{gray}{\footnotesize (Colab, có GPU)}}{xanh}
+    \gio{-0.7}{1-2}{5.3}{$\approx$ 9 giờ \textcolor{gray}{\footnotesize (Kaggle, 4 CPU)}}{cam}
+    \gio{-1.4}{5-1}{5.8}{$\approx$ 10 giờ \textcolor{gray}{\footnotesize (Kaggle, 4 CPU)}}{cam}
+    \gio{-2.1}{4-4}{2.1}{$\approx$ 3,5 giờ \textcolor{gray}{\footnotesize (máy 8 CPU)}}{xanhla}
+  \end{tikzpicture}
+
+  \vspace{4mm}
+  \begin{alertblock}{Bài học}
+    Trò chơi chạy trên \textbf{CPU} \ra máy nhiều lõi CPU mới nhanh, GPU giúp không nhiều.
+  \end{alertblock}
+\end{frame}
+
+% ------------------------------------------------------------------ 8
+\begin{frame}{3.2 Học chuyển giao: không tập lại từ đầu}
+  \centering
+  \begin{tikzpicture}[>=Stealth, line width=1.1pt]
+    \node (a) {\includegraphics[height=2.2cm]{frame_1-1}};
+    \node[above=0.5mm of a, font=\small\bfseries] {1-1: tập từ đầu};
+    \node[right=3.4cm of a, yshift=1.4cm] (b) {\includegraphics[height=1.25cm]{frame_1-2}};
+    \node[right=3.4cm of a] (c) {\includegraphics[height=1.25cm]{frame_5-1}};
+    \node[right=3.4cm of a, yshift=-1.4cm] (d) {\includegraphics[height=1.25cm]{frame_4-4}};
+    \foreach \n/\t in {b/1-2, c/5-1, d/4-4} {
+      \draw[->, xanh] (a.east) -- (\n.west);
+      \node[right=1mm of \n, font=\small\bfseries] {\t};
+    }
+    \node[font=\footnotesize, text=xanh] at ($(a.east)!0.5!(d.west)+(0,-0.85)$) {mang theo kinh nghiệm};
+  \end{tikzpicture}
+
+  \vspace{2mm}
+  \begin{alertblock}{Lỗi đã gặp và cách sửa}
+    \begin{itemize}\setlength{\itemsep}{1mm}
+      \item[\sai] Nạp lại bộ não cũ \ra máy tưởng ``đã tập xong'' \ra dừng ngay
+      \item[\dung] Chỉ lấy \textbf{bộ não}, còn \textbf{đồng hồ tập} thì đặt lại về 0
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% ------------------------------------------------------------------ 9
+\begin{frame}{3.3 Máy học nhanh hay chậm?}
+  \centering
+  \includegraphics[width=0.86\linewidth]{hoc-ba-man}
+
+  \vspace{2mm}
+  \begin{columns}[T]
+    \column{0.32\textwidth}\centering
+    \textcolor{xanh}{\textbf{1-1}}\\ \small học nhanh:\\ khoảng 1 triệu bước
+    \column{0.32\textwidth}\centering
+    \textcolor{cam}{\textbf{1-2}}\\ \small kẹt ở một ``bức tường''\\ rồi bứt phá
+    \column{0.32\textwidth}\centering
+    \textcolor{tim}{\textbf{4-4}}\\ \small kẹt 3 triệu bước\\ ở mê cung
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 10
+\begin{frame}{3.4 Màn 4-4: mê cung trong lâu đài}
+  \centering
+  \begin{tikzpicture}[>=Stealth, line width=1pt]
+    \fill[xanhla!15] (1.6,0.25) rectangle (8,0.95);
+    \fill[dodam!12] (1.6,-0.95) rectangle (8,-0.25);
+    \node[font=\small] at (4.8,0.6) {hành lang \textbf{đúng} \dung};
+    \node[font=\small] at (4.8,-0.6) {hành lang \textbf{sai} \sai};
+    \node[font=\Large, text=dodam] (m) at (0.3,0) {\faRunning};
+    \draw[->, gray] (0.7,0) -- (1.6,0.6);
+    \draw[->, gray] (0.7,0) -- (1.6,-0.6);
+    \draw[dashed, very thick] (8,-1.1) -- (8,1.1) node[above, font=\footnotesize] {chỗ kiểm tra};
+    \draw[->, xanhla] (8.1,0.6) -- (9.2,0.6) node[right, font=\footnotesize] {đi tiếp};
+    \draw[decorate, decoration={brace, mirror, amplitude=5pt}, thin] (1.6,-1.1) -- (8,-1.1)
+      node[midway, below=5pt, font=\footnotesize] {khoảng 70 bước};
+    \draw[->, dodam] (8.1,-0.6) -- (8.6,-0.6) -- (8.6,-2.05) -- (0.3,-2.05)
+      node[midway, below, font=\footnotesize, text=dodam] {đi sai \ra bị kéo lùi về sau} -- (0.3,-0.35);
+  \end{tikzpicture}
+
+  \vspace{1mm}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{alertblock}{Vì sao khó?}
+      \small
+      \begin{itemize}
+        \item Bị phạt \textbf{quá muộn} \ra không biết sai ở đâu
+        \item Có chỗ phải đi \textbf{lùi sang trái} khoảng 10 bước
+      \end{itemize}
+    \end{alertblock}
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Nhóm đã làm}
+      \small
+      \begin{itemize}
+        \item Thưởng \textbf{ngay} khi đứng đúng hành lang (chỉ lúc tập)
+        \item Qua màn \textbf{19/20} ván \dung
+      \end{itemize}
+    \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ 11
+\section{Kết quả và phân tích}
+\newcommand{\cotkq}[7]{%
+  \fill[#5] (#1-0.55,0) rectangle (#1+0.55,#2*3.2);
+  \node[above, align=center] at (#1,#2*3.2) {\textbf{#3}\\[-1pt]{\footnotesize #4}};
+  \node at (#1,-0.6) {#7};
+  \node[font=\small\bfseries] at (#1,-1.3) {#6};
+}
+\begin{frame}{4.1 Kết quả chấm điểm}
+  \centering
+  {\small Chấm theo cách cố định của đề: \textbf{20 ván} mỗi màn}
+
+  \vspace{6mm}
+  \begin{tikzpicture}
+    \draw[dodam, dashed, thick] (-0.9,2.56) -- (8.9,2.56)
+      node[right, font=\footnotesize, align=left, text=dodam] {ngưỡng\\0,8};
+    \draw[gray] (-0.9,0) -- (8.9,0);
+    \cotkq{0}{0.95}{0,95}{19/20}{xanh}{1-1}{\includegraphics[height=0.9cm]{frame_1-1}}
+    \cotkq{2}{0.95}{0,95}{19/20}{xanh}{1-2}{\includegraphics[height=0.9cm]{frame_1-2}}
+    \cotkq{4}{0.90}{0,90}{18/20}{xanh}{5-1}{\includegraphics[height=0.9cm]{frame_5-1}}
+    \cotkq{6}{0.95}{0,95}{19/20}{xanh}{4-4}{\includegraphics[height=0.9cm]{frame_4-4}}
+    \fill[gray!45] (7.45,0) rectangle (8.55,2.4);
+    \node[below, align=center] at (8,2.35) {\textbf{0,75}\\[-1pt]{\footnotesize 15/20}};
+    \node[font=\footnotesize, text=gray] at (8,-0.6) {(thử thêm)};
+    \node[font=\small\bfseries] at (8,-1.3) {8-1};
+  \end{tikzpicture}
+
+  \vspace{2mm}
+  {\small 4 màn nộp đều \textbf{qua} \dung \qquad 8-1 chưa qua \sai}
+\end{frame}
+
+% ------------------------------------------------------------------ 12
+\begin{frame}{4.2 Thí nghiệm: nhìn gần hay nhìn xa?}
+  \begin{columns}[T]
+    \column{0.48\textwidth}\centering
+    \textcolor{xanh}{$\gamma = 0{,}9$}\\ \small nhìn trước \textbf{khoảng 10 bước}
+    \column{0.48\textwidth}\centering
+    \textcolor{cam}{$\gamma = 0{,}99$}\\ \small nhìn trước \textbf{khoảng 100 bước}
+  \end{columns}
+
+  \vspace{1mm}
+  \centering
+  \includegraphics[width=0.8\linewidth]{gamma}
+
+  \vspace{1mm}
+  \begin{exampleblock}{Kết quả}
+    \begin{itemize}\setlength{\itemsep}{1mm}
+      \item Nhìn xa học \textbf{chậm hơn} lúc đầu,
+        sau 1,5 triệu bước thì \textbf{như nhau}
+      \item Mario được thưởng liên tục \ra nhìn gần là đủ \ra chọn $\gamma = 0{,}9$
+    \end{itemize}
+  \end{exampleblock}
+\end{frame}
+
+% ------------------------------------------------------------------ 13
+\begin{frame}{4.3 Vì sao Mario vẫn còn thua?}
+  \begin{columns}[T]
+    \column{0.48\textwidth}\centering
+    \includegraphics[height=3cm]{1-1_ep019_x1816}\\[1mm]
+    {\footnotesize \textbf{1-1}: có vẻ vấp quái ở cùng một chỗ}
+    \column{0.48\textwidth}\centering
+    \includegraphics[height=3cm]{1-2_ep027_x2674}\\[1mm]
+    {\footnotesize \textbf{1-2}: kẹt cạnh ống cao, hết giờ}
+  \end{columns}
+
+  \vspace{4mm}
+  \begin{itemize}\setlength{\itemsep}{2mm}
+    \item Chơi thử thêm \textbf{100 ván}: 1-1 thua \textbf{3}, 1-2 thua \textbf{8}
+    \item Thua \textbf{dồn vào vài chỗ khó}, không rải đều cả màn
+    \item Máy chọn nút có chút may rủi \ra đôi khi bấm sai đúng chỗ nguy hiểm
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------ 14
+\section{Kết luận}
+\begin{frame}{5. Kết luận}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{exampleblock}{Làm được}
+      \begin{itemize}\setlength{\itemsep}{1.5mm}
+        \item Tự viết PPO, qua \textbf{90/90} bài kiểm thử
+        \item Qua cả \textbf{4 màn} (0,90 -- 0,95)
+        \item Giải được \textbf{mê cung 4-4}
+      \end{itemize}
+    \end{exampleblock}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Còn hạn chế}
+      \begin{itemize}\setlength{\itemsep}{1.5mm}
+        \item Mỗi thí nghiệm mới chạy \textbf{1 lần}
+        \item Chưa so với việc tập từ đầu ở màn mới
+        \item Mẹo của 4-4 chỉ hợp với \textbf{riêng màn đó}
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+
+  \vspace{4mm}
+  \begin{block}{Hướng tiếp theo}
+    \begin{itemize}
+      \item Chạy lại nhiều lần để chắc kết quả
+      \item Thử màn khó hơn (8-1 mới đạt 0,75)
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------------ 15
+\begin{frame}
+  \centering
+  \vspace{1.2cm}
+  {\Huge Cảm ơn mọi người\\[3mm] đã lắng nghe!}
+
+  \vspace{8mm}
+  \includegraphics[height=2cm]{frame_1-1}
+
+  \vspace{5mm}
+  {\large Hỏi -- đáp}
+\end{frame}
+
+\end{document}
