@@ -15,5 +15,5 @@ if [ "${GPU:-0}" = "1" ]; then pip install torch; else pip install torch --index
 pip install -e .
 pip install pandas matplotlib
 python -c "import torch, gymnasium, nes_py, gym_super_mario_bros, numpy; print('torch', torch.__version__, '| cuda', torch.cuda.is_available(), '| numpy', numpy.__version__)"
-pytest -q --no-header -rN | tail -n 3 || true
+python -m pytest -q --no-header -rN | tail -n 3
 echo "Xong. Kích hoạt: source .venv/bin/activate"

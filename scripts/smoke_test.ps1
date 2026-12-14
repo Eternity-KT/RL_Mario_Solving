@@ -19,8 +19,9 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { Write-Host "pytest chưa PASS hết, dừng smoke test." -ForegroundColor Red; exit 1 }
 }
 
-if (Test-Path "runs/1-1/smoke_test") { Remove-Item -Recurse -Force "runs/1-1/smoke_test" }
+# Mỗi lần chạy có thư mục riêng để giữ log và checkpoint của lần trước.
+$name = "smoke_test_" + [guid]::NewGuid().ToString("N")
 # Đánh giá cuối run rút gọn (1 lượt, 300 bước, không video) để smoke test chạy nhanh.
-& "$PSScriptRoot\train.ps1" -Name smoke_test -Steps $Steps -NumEnvs $NumEnvs `
+& "$PSScriptRoot\train.ps1" -Name $name -Steps $Steps -NumEnvs $NumEnvs `
     -PythonExe $py -Extra eval_episodes=1, eval_max_steps=300, video=false
 exit $LASTEXITCODE

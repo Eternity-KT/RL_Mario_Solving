@@ -45,4 +45,5 @@ if ($LASTEXITCODE -ne 0) { Fail "import thất bại" }
 
 Write-Host "== pytest"
 & $py -m pytest -q --no-header -rN | Select-Object -Last 3
+if ($LASTEXITCODE -ne 0) { Fail "pytest thất bại" }
 Write-Host "`nPython: $py" -ForegroundColor Green
