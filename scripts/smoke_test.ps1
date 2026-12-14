@@ -4,12 +4,14 @@
 param(
     [long]$Steps = 10000,
     [int]$NumEnvs = 0,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [string]$PythonExe = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$py = Join-Path $root ".venv\Scripts\python.exe"
+. "$PSScriptRoot\python_env.ps1"
+$py = Resolve-ProjectPython -RepoRoot $root -PythonExe $PythonExe
 
 if (-not $SkipTests) {
     Write-Host "== pytest -q" -ForegroundColor Cyan
@@ -20,5 +22,5 @@ if (-not $SkipTests) {
 if (Test-Path "runs/1-1/smoke_test") { Remove-Item -Recurse -Force "runs/1-1/smoke_test" }
 # Đánh giá cuối run rút gọn (1 lượt, 300 bước, không video) để smoke test chạy nhanh.
 & "$PSScriptRoot\train.ps1" -Name smoke_test -Steps $Steps -NumEnvs $NumEnvs `
-    -Extra eval_episodes=1, eval_max_steps=300, video=false
+    -PythonExe $py -Extra eval_episodes=1, eval_max_steps=300, video=false
 exit $LASTEXITCODE

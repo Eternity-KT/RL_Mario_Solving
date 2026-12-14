@@ -16,13 +16,14 @@ param(
     [string]$Resume = "",
     [string]$InitFrom = "",   # transfer learning: chỉ nạp trọng số, đếm bước từ 0
     [switch]$Continue,
-    [string[]]$Extra = @()     # ghi đè thêm dạng khóa=giá_trị
+    [string[]]$Extra = @(),    # ghi đè thêm dạng khóa=giá_trị
+    [string]$PythonExe = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$py = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { Write-Host "Chưa có .venv, chạy scripts\setup.ps1 trước." -ForegroundColor Red; exit 1 }
+. "$PSScriptRoot\python_env.ps1"
+$py = Resolve-ProjectPython -RepoRoot $root -PythonExe $PythonExe
 
 $runDir = "runs/$Level/$Name"
 if ($Continue) {

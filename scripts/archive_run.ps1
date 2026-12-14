@@ -2,15 +2,17 @@
 # và (tùy chọn) nén thành .zip để đẩy lên Google Drive chung của nhóm.
 #   .\scripts\archive_run.ps1 -Run runs/1-1/run1
 #   .\scripts\archive_run.ps1 -Run runs/1-1/run1 -Zip
-# Lưu ý: *.pt bị .gitignore bỏ qua -> checkpoint chỉ nằm trên máy/Drive, CSV và config có thể commit.
+# Checkpoint mới bị .gitignore bỏ qua. Một số checkpoint nộp bài đã được Git theo dõi.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
-    [switch]$Zip
+    [switch]$Zip,
+    [string]$PythonExe = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$py = Join-Path $root ".venv\Scripts\python.exe"
+. "$PSScriptRoot\python_env.ps1"
+$py = Resolve-ProjectPython -RepoRoot $root -PythonExe $PythonExe
 
 $Run = $Run.TrimEnd('/', '\')
 $name = Split-Path -Leaf $Run
