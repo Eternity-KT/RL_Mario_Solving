@@ -6,7 +6,6 @@ Bổ sung cho Biểu đồ 7 (scripts/plot_gamma_compare.py, cùng phong cách).
 và in ra bảng trung bình theo cửa sổ 0.5M bước (số liệu thô, chưa làm trơn) dùng cho loss_summary.md.
 """
 import argparse
-import csv
 from pathlib import Path
 
 import matplotlib
@@ -14,6 +13,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+
+if __package__:
+    from ._gamma_series import read, smooth
+else:
+    from _gamma_series import read, smooth
 
 COLORS = ["#257de0", "#f47230"]
 STYLES = ["-", "--"]
@@ -24,18 +28,6 @@ PANELS = [
     ("approx_kl", "KL xấp xỉ giữa hai lần cập nhật", False),
     ("clipfrac", "Tỉ lệ mẫu bị cắt (clipfrac)", False),
 ]
-
-
-def read(path, max_steps):
-    with open(path, newline="", encoding="utf-8") as f:
-        return [r for r in csv.DictReader(f) if int(r["global_step"]) <= max_steps * 1.01]
-
-
-def smooth(y, w):
-    if w <= 1 or len(y) < w:
-        return y
-    pad = np.concatenate([np.full(w - 1, y[0]), y])
-    return np.convolve(pad, np.ones(w) / w, mode="valid")
 
 
 def main():
