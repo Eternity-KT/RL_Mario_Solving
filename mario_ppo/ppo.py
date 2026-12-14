@@ -1,11 +1,23 @@
-"""Các khối của PPO (TODO): GAE, mục tiêu cắt, mất mát giá trị, đại lượng chẩn đoán, vòng cập nhật.
+"""GAE, mất mát PPO, đại lượng chẩn đoán và vòng cập nhật.
 
 Quy ước mảng của đoạn thu: shape (T, N), hàng là bước thời gian t = 0..T-1, cột là môi trường song song.
 """
+from collections.abc import Mapping
+
 import torch
+from torch import Tensor
 
 
-def compute_gae(rewards, values, terminated, truncated, final_values, last_value, gamma, lam):
+def compute_gae(
+    rewards: Tensor,
+    values: Tensor,
+    terminated: Tensor,
+    truncated: Tensor,
+    final_values: Tensor,
+    last_value: Tensor,
+    gamma: float,
+    lam: float,
+) -> tuple[Tensor, Tensor]:
     """Ước lượng lợi thế tổng quát (GAE) và mục tiêu của critic trên một đoạn thu.
 
     Mục đích: cho mỗi bước một lợi thế A_t ít phương sai để huấn luyện actor, và mục tiêu V_targ_t cho critic.
@@ -28,26 +40,21 @@ def compute_gae(rewards, values, terminated, truncated, final_values, last_value
       - Truy hồi lùi: A_t = delta_t + gamma * lam * (1 - terminated_t) * (1 - truncated_t) * A_{t+1}
         (sau khi kết thúc hoặc bị cắt, bước kế trong bộ đệm thuộc lượt khác).
     """
-    T, N = rewards.shape
+    rollout_steps, _ = rewards.shape
 
     advantages = torch.zeros_like(rewards)
     next_advantage = torch.zeros_like(last_value)
 
-    for t in reversed(range(T)):
-        # Giá trị trạng thái kế tiếp trong trường hợp bình thường
-        if t == T - 1:
-            next_value = last_value
-        else:
-            next_value = values[t + 1]
+    for t in reversed(range(rollout_steps)):
+        next_value = last_value if t == rollout_steps - 1 else values[t + 1]
 
-        # Nếu lượt bị cắt, dùng trạng thái cuối của chính lượt đó
+        # Sau autoreset, values[t + 1] có thể là giá trị của lượt mới.
         next_value = torch.where(
             truncated[t].bool(),
             final_values[t],
             next_value,
         )
 
-        # Kết thúc thật thì không cộng giá trị tương lai
         bootstrap_mask = 1.0 - terminated[t]
 
         delta = (
@@ -57,10 +64,7 @@ def compute_gae(rewards, values, terminated, truncated, final_values, last_value
         )
 
         # Ngắt chuỗi GAE khi kết thúc thật hoặc bị cắt
-        trace_mask = (
-            (1.0 - terminated[t])
-            * (1.0 - truncated[t])
-        )
+        trace_mask = bootstrap_mask * (1.0 - truncated[t])
 
         advantages[t] = (
             delta
@@ -74,7 +78,7 @@ def compute_gae(rewards, values, terminated, truncated, final_values, last_value
     return advantages, returns
 
 
-def clipped_policy_loss(ratio, advantages, clip):
+def clipped_policy_loss(ratio: Tensor, advantages: Tensor, clip: float) -> Tensor:
     """Mất mát chính sách của PPO (để CỰC TIỂU): -mean(min(ratio * A, clip(ratio, 1-clip, 1+clip) * A)).
 
     Mục đích: tăng xác suất hành động có lợi thế dương nhưng không để chính sách mới lệch quá xa chính sách cũ.
@@ -95,7 +99,12 @@ def clipped_policy_loss(ratio, advantages, clip):
     ).mean()
 
 
-def value_loss(values, returns, old_values=None, clip=None):
+def value_loss(
+    values: Tensor,
+    returns: Tensor,
+    old_values: Tensor | None = None,
+    clip: float | None = None,
+) -> Tensor:
     """Mất mát của critic: mean((values - returns)^2) (không có hệ số 1/2).
 
     Biến thể cắt (khi old_values và clip khác None): v_clip = old_values + clamp(values - old_values, -clip, clip),
@@ -120,7 +129,7 @@ def value_loss(values, returns, old_values=None, clip=None):
     return loss_unclipped.mean()
 
 
-def approx_kl_and_clipfrac(log_ratio, clip):
+def approx_kl_and_clipfrac(log_ratio: Tensor, clip: float) -> tuple[float, float]:
     """Đại lượng chẩn đoán, trả hai số thực (float):
       approx_kl = mean((ratio - 1) - log_ratio), với ratio = exp(log_ratio)
       clipfrac  = tỉ lệ mẫu có |ratio - 1| > clip
@@ -140,7 +149,13 @@ def approx_kl_and_clipfrac(log_ratio, clip):
     return approx_kl, clipfrac
 
 
-def ppo_loss(new_logp, entropy, values, batch, cfg):
+def ppo_loss(
+    new_logp: Tensor,
+    entropy: Tensor,
+    values: Tensor,
+    batch: Mapping[str, Tensor],
+    cfg,
+) -> tuple[Tensor, dict[str, float]]:
     """Mất mát tổng trên một mini-batch: policy_loss + vf_coef * value_loss - ent_coef * mean(entropy).
 
     Đầu vào: new_logp, entropy, values tính bằng tham số HIỆN TẠI (có gradient);
@@ -150,11 +165,10 @@ def ppo_loss(new_logp, entropy, values, batch, cfg):
       (unbiased=False). returns không đổi.
     Đầu ra: (loss tensor vô hướng, stats dict các float: policy_loss, value_loss, entropy, approx_kl, clipfrac).
     """
-        # So sánh chính sách hiện tại với chính sách lúc thu dữ liệu
     log_ratio = new_logp - batch["old_logp"]
     ratio = torch.exp(log_ratio)
 
-    # Chuẩn hóa trên mini-batch nếu cấu hình yêu cầu
+    # Chỉ chuẩn hóa lợi thế của actor. Critic vẫn học từ returns gốc.
     advantages = batch["advantages"]
 
     if cfg.norm_adv:
@@ -164,14 +178,12 @@ def ppo_loss(new_logp, entropy, values, batch, cfg):
             advantages.std(unbiased=False) + 1e-8
         )
 
-    # Loss của Actor
     pg_loss = clipped_policy_loss(
         ratio,
         advantages,
         cfg.clip_coef,
     )
 
-    # Loss của Critic
     v_loss = value_loss(
         values,
         batch["returns"],
@@ -205,7 +217,12 @@ def ppo_loss(new_logp, entropy, values, batch, cfg):
     return total_loss, stats
 
 
-def ppo_update(model, optimizer, batch, cfg):
+def ppo_update(
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    batch: Mapping[str, Tensor],
+    cfg,
+) -> dict[str, float | int]:
     """Một lần cập nhật PPO trên toàn bộ dữ liệu của đoạn thu vừa thu.
 
     Mục đích: tận dụng mỗi đoạn thu cho nhiều bước gradient mà vẫn giữ chính sách gần chính sách cũ.
@@ -221,32 +238,32 @@ def ppo_update(model, optimizer, batch, cfg):
       - nếu cfg.target_kl khác None và approx_kl trung bình của epoch vừa xong > target_kl: dừng các epoch còn lại.
     Đầu ra: dict trung bình các stats của ppo_loss trên mọi mini-batch, thêm "minibatch_updates" (số bước gradient).
     """
-    B = batch["obs"].shape[0]
+    batch_size = batch["obs"].shape[0]
 
-    if not 1 <= cfg.num_minibatches <= B:
+    if not 1 <= cfg.num_minibatches <= batch_size:
         raise ValueError("So mini-batch phai nam trong khoang 1 den B.")
 
-    if B % cfg.num_minibatches != 0:
+    if batch_size % cfg.num_minibatches != 0:
         raise ValueError("B phai chia het cho so mini-batch.")
 
     if cfg.update_epochs < 1:
         raise ValueError("update_epochs phai it nhat bang 1.")
 
-    minibatch_size = B // cfg.num_minibatches
+    minibatch_size = batch_size // cfg.num_minibatches
 
     all_stats = []
     minibatch_updates = 0
 
-    for epoch in range(cfg.update_epochs):
+    for _ in range(cfg.update_epochs):
         # Hoán vị chỉ số mẫu; dùng cùng thiết bị với dữ liệu
         indices = torch.randperm(
-            B,
+            batch_size,
             device=batch["obs"].device,
         )
 
         epoch_stats = []
 
-        for start in range(0, B, minibatch_size):
+        for start in range(0, batch_size, minibatch_size):
             mb_indices = indices[start:start + minibatch_size]
 
             # Lấy cùng các chỉ số ở mọi trường dữ liệu
@@ -308,6 +325,6 @@ def ppo_update(model, optimizer, batch, cfg):
     return summary
 
 
-def linear_schedule(start, step, total):
+def linear_schedule(start: float, step: int, total: int) -> float:
     """CÓ SẴN. Giảm tuyến tính tốc độ học từ start về 0."""
     return start * max(0.0, 1.0 - step / total)
