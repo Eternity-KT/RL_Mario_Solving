@@ -24,6 +24,41 @@ if ((Resolve-ProjectPython -RepoRoot $case -PythonExe $stub) -ne $stub) {
     throw "Explicit interpreter was ignored"
 }
 
+# Probe interpreter precedence with fake paths and run the version check via the stub.
+& {
+    $repoPython = Join-Path $case ".venv/Scripts/python.exe"
+    $condaPython = Join-Path $case "conda/python.exe"
+    $activePython = Join-Path $case "active/Scripts/python.exe"
+    foreach ($file in $repoPython, $condaPython, $activePython) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $file) | Out-Null
+        New-Item -ItemType File -Path $file | Out-Null
+    }
+    function Resolve-Path {
+        param([string]$LiteralPath)
+        $probe.Path = [IO.Path]::GetFullPath($LiteralPath)
+        [pscustomobject]@{ Path = $stub }
+    }
+    $probe = @{ Path = "" }
+    $previous = @($env:VIRTUAL_ENV, $env:CONDA_PREFIX, $env:CONDA_DEFAULT_ENV)
+    try {
+        $env:VIRTUAL_ENV = ""
+        $env:CONDA_PREFIX = Join-Path $case "conda"
+        $env:CONDA_DEFAULT_ENV = "base"
+        Resolve-ProjectPython -RepoRoot $case | Out-Null
+        if ($probe.Path -ne [IO.Path]::GetFullPath($repoPython)) { throw "Conda base masked repo .venv" }
+
+        $env:CONDA_DEFAULT_ENV = "mario-ppo"
+        Resolve-ProjectPython -RepoRoot $case | Out-Null
+        if ($probe.Path -ne [IO.Path]::GetFullPath($condaPython)) { throw "Named Conda was ignored" }
+
+        $env:VIRTUAL_ENV = Join-Path $case "active"
+        Resolve-ProjectPython -RepoRoot $case | Out-Null
+        if ($probe.Path -ne [IO.Path]::GetFullPath($activePython)) { throw "Active virtualenv was ignored" }
+    } finally {
+        $env:VIRTUAL_ENV, $env:CONDA_PREFIX, $env:CONDA_DEFAULT_ENV = $previous
+    }
+}
+
 $oldRun = Join-Path $case "runs/1-1/smoke_test"
 New-Item -ItemType Directory -Path $oldRun | Out-Null
 $resolvedRun = (Resolve-Path -LiteralPath $oldRun).Path

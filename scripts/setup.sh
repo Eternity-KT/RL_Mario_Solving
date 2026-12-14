@@ -10,6 +10,7 @@ PY=${PYTHON:-python3.11}
 [ -x .venv/bin/python ] || "$PY" -m venv .venv
 source .venv/bin/activate
 python --version
+python -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) else "Use Python 3.10-3.12 (3.11 recommended) for .venv.")'
 pip install --upgrade pip
 if [ "${GPU:-0}" = "1" ]; then pip install torch; else pip install torch --index-url https://download.pytorch.org/whl/cpu; fi
 pip install -e .

@@ -10,10 +10,10 @@ function Resolve-ProjectPython {
             throw "Python executable not found: $PythonExe"
         }
         $candidate = $PythonExe
-    } elseif (-not $UseRepoVenv -and $env:CONDA_PREFIX) {
-        $candidate = Join-Path $env:CONDA_PREFIX "python.exe"
     } elseif (-not $UseRepoVenv -and $env:VIRTUAL_ENV) {
         $candidate = Join-Path $env:VIRTUAL_ENV "Scripts\python.exe"
+    } elseif (-not $UseRepoVenv -and $env:CONDA_PREFIX -and $env:CONDA_DEFAULT_ENV -ne "base") {
+        $candidate = Join-Path $env:CONDA_PREFIX "python.exe"
     } else {
         $candidate = Join-Path $RepoRoot ".venv\Scripts\python.exe"
     }

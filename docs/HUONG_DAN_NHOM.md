@@ -23,8 +23,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Gpu   # có GPU NVID
 Sau khi cài, chạy `python -m pip check` và `python -m pytest -q` để xác minh môi trường.
 
 Trên Windows, các script train, evaluate, smoke và archive nhận `-PythonExe`.
-Khi bỏ tham số, script ưu tiên Conda đang kích hoạt, rồi đến virtualenv đang
-kích hoạt và cuối cùng là `.venv` của repo. Script setup mặc định tạo hoặc dùng
+Khi bỏ tham số, script ưu tiên virtualenv đang kích hoạt, rồi đến môi trường
+Conda có tên khác `base` và cuối cùng là `.venv` của repo. Script setup mặc định tạo hoặc dùng
 `.venv`. Dùng `-PythonExe` với setup khi muốn cài vào một môi trường có sẵn.
 
 ## 2. Phân nhánh Git
