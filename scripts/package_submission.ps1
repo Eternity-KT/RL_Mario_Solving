@@ -1,6 +1,6 @@
 ﻿# Đóng gói bài nộp nhom-<số>.zip theo Mục 7 của đề.
 #   .\scripts\package_submission.ps1 -Nhom 5
-#   .\scripts\package_submission.ps1 -Nhom 5 -Report docs\bao-cao\bao-cao.pdf -Slides docs\bao-cao\slide\trinh-chieu.pdf
+#   .\scripts\package_submission.ps1 -Nhom 5 -Report docs\bao-cao\acl\bao-cao.pdf -Slides docs\bao-cao\slide\trinh-chieu.pdf
 #   .\scripts\package_submission.ps1 -Nhom 5 -OutDir $env:TEMP\thu-dong-goi
 # Nội dung: mọi tệp git đang theo dõi (mã nguồn, cấu hình, test, notebook, results/...), cộng thêm
 # config.yaml/progress.csv/evals.csv + checkpoint cuối của các run nộp, JSON và video của evaluate.py

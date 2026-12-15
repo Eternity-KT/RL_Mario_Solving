@@ -555,7 +555,7 @@ def plot_learning_curves(
                     marker="D",
                     s=28,
                     zorder=5,
-                    label="Đánh giá định kỳ (evals.csv)",
+                    label="Đánh giá định kỳ",
                 )
 
         for y_ref, ref_label, ref_color, ref_style in spec["refs"]:

@@ -87,4 +87,4 @@ Giao thức chấm dùng 20 lượt, seed 2026 và ngưỡng `flag_rate >= 0.8`.
 | [5-1](results/man_5_1/ket-qua-5-1.json) | 0.90 |
 | [8-1](results/man_8_1/ket-qua-8-1.json) | 0.75 |
 
-Xem thêm [kiểm tra tái lập](results/bao_cao_so_lieu/kiem_tra_tai_lap.md), [kết quả kiểm thử đã lưu](results/bao_cao_so_lieu/pytest.md), [thí nghiệm gamma](results/thi_nghiem_gamma/gamma_compare_summary.txt) và [báo cáo](docs/bao-cao/bao-cao-nhap.md).
+Xem thêm [kiểm tra tái lập](results/bao_cao_so_lieu/kiem_tra_tai_lap.md), [kết quả kiểm thử đã lưu](results/bao_cao_so_lieu/pytest.md), [thí nghiệm gamma](results/thi_nghiem_gamma/gamma_compare_summary.txt) và [báo cáo](docs/bao-cao/acl/bao-cao.pdf).
