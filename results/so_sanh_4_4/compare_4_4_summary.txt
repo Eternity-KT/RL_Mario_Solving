@@ -1,0 +1,37 @@
+==============================================================================
+SO SÁNH THUẬT TOÁN TRÊN MÀN MÊ CUNG 4-4
+==============================================================================
+[PPO + Potential Shaping]
+  - Bước cuối / Số cập nhật       : 4,132,864 / 1,009
+  - x_pos (cuối / cực đại train)  : 2763.8 / 2777.3
+  - flag_rate (cuối / cực đại)    : 0.970 / 1.000
+  - Mốc vượt cổng 1 (x>=1100)     : 36,864
+  - Mốc vượt cổng 2 (x>=2125)     : 2,969,600
+  - Mốc đạt flag_rate >= 0.8      : 3,268,608
+  - Eval định kỳ tốt nhất         : flag_rate=1.00, mean_x=2773.1
+  - Entropy (đầu -> cuối)         : 0.425 -> 0.236
+  - approx_kl (TB / cực đại)      : 0.0079 / 0.0382
+------------------------------------------------------------------------------
+[PPO + RND (Không shaping)]
+  - Bước cuối / Số cập nhật       : 20,410,368 / 4,983
+  - x_pos (cuối / cực đại train)  : 1513.4 / 1848.5
+  - flag_rate (cuối / cực đại)    : 0.000 / 0.000
+  - Mốc vượt cổng 1 (x>=1100)     : 86,016
+  - Mốc vượt cổng 2 (x>=2125)     : Chưa đạt
+  - Mốc đạt flag_rate >= 0.8      : Chưa đạt
+  - Eval định kỳ tốt nhất         : flag_rate=0.00, mean_x=1868.8
+  - Entropy (đầu -> cuối)         : 0.423 -> 0.465
+  - approx_kl (TB / cực đại)      : 0.0113 / 0.0506
+  - RND int_reward TB (đầu->cuối) : 0.016 -> 0.041 | rnd_loss cuối: 0.01959
+------------------------------------------------------------------------------
+[Go-Explore nguyên bản (Pha 2 Backward)]
+  - Bước cuối / Số cập nhật       : 6,000,640 / 1,465
+  - x_pos (cuối / cực đại train)  : 2747.8 / 2774.9
+  - flag_rate (cuối / cực đại)    : 0.970 / 1.000
+  - Mốc vượt cổng 1 (x>=1100)     : 4,096
+  - Mốc vượt cổng 2 (x>=2125)     : 4,096
+  - Mốc đạt flag_rate >= 0.8      : 2,445,312
+  - Eval định kỳ tốt nhất         : flag_rate=1.00, mean_x=2774.4
+  - Entropy (đầu -> cuối)         : 0.490 -> 0.473
+  - approx_kl (TB / cực đại)      : 0.0122 / 0.0252
+------------------------------------------------------------------------------
