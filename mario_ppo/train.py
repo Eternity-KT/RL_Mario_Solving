@@ -8,9 +8,12 @@
 
 Kết quả trong run_dir (mặc định runs/<level>/<thời điểm>):
   config.yaml, progress.csv (một dòng mỗi lần cập nhật), evals.csv, checkpoints/step_*.pt, videos/step_*.mp4
+Khi resume trong chính run_dir cũ: config.yaml gốc được giữ nguyên, cấu hình của phiên chạy tiếp ghi vào
+config_resume_<thời điểm>.yaml, và các dòng CSV ghi sau checkpoint được nạp chuyển sang *_truoc_resume_<thời điểm>.csv.
 """
 import argparse
 import csv
+import difflib
 import functools
 import multiprocessing as mp
 import time
@@ -24,6 +27,8 @@ from omegaconf import OmegaConf
 
 # Không import torch ở mức module: các tiến trình môi trường (forkserver) nạp lại module chính,
 # import torch ở đó tốn ~300 MB RAM cho mỗi trình giả lập.
+
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "default.yaml"
 
 
 def _make_vec_env(env_cfg, level, num_envs, seed):
@@ -89,6 +94,31 @@ def _restore_checkpoint(model, optimizer, cfg, device) -> int:
     return 0
 
 
+def _save_config(cfg, run, tag):
+    """Ghi config.yaml; khi chạy tiếp thì giữ bản gốc, vì ghi đè sẽ làm mất init_from và siêu tham số ban đầu."""
+    path = run / "config.yaml"
+    if cfg.resume and path.exists():
+        path = run / f"config_resume_{tag}.yaml"
+    OmegaConf.save(cfg, path, resolve=True)
+
+
+def _trim_log(path, step, tag):
+    """Bỏ các dòng ghi sau checkpoint được nạp (phiên trước dừng giữa hai checkpoint) để số bước không bị trùng.
+    Bản đầy đủ được giữ lại bên cạnh."""
+    if not path.exists():
+        return
+    with path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    keep = [row for row in rows if int(row["global_step"]) <= step]
+    if len(keep) == len(rows):
+        return
+    path.replace(path.with_name(f"{path.stem}_truoc_resume_{tag}.csv"))
+    log = _CSV(path)
+    for row in keep:
+        log.write(row)
+    log.close()
+
+
 def _progress_row(global_step, sps, lr, stats, recent):
     # Khi chưa có lượt kết thúc, giữ NaN để biểu đồ phân biệt với reward bằng 0.
     episodes = np.array(recent, dtype=float) if recent else np.full((1, 4), np.nan)
@@ -115,10 +145,11 @@ def train(cfg) -> Path:
     from mario_ppo.wrappers import ACTION_SETS
 
     a = cfg.algo
-    run = Path(cfg.run_dir or f"runs/{cfg.level}/{datetime.now():%Y-%m-%d_%H-%M-%S}")
+    tag = f"{datetime.now():%Y-%m-%d_%H-%M-%S}"
+    run = Path(cfg.run_dir or f"runs/{cfg.level}/{tag}")
     (run / "checkpoints").mkdir(parents=True, exist_ok=True)
     (run / "videos").mkdir(parents=True, exist_ok=True)
-    OmegaConf.save(cfg, run / "config.yaml", resolve=True)
+    _save_config(cfg, run, tag)
     cfg_dict = OmegaConf.to_container(cfg, resolve=True)
     env_cfg = dict(cfg_dict["env"], gamma=a.gamma)
 
@@ -132,6 +163,9 @@ def train(cfg) -> Path:
     model = ActorCritic(n_actions, in_channels=cfg.env.frame_stack, **cfg_dict.get("model", {})).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr, eps=a.adam_eps)
     global_step = _restore_checkpoint(model, opt, cfg, device)
+    if cfg.resume:
+        for name in ("progress.csv", "evals.csv"):
+            _trim_log(run / name, global_step, tag)
 
     progress, evals = _CSV(run / "progress.csv"), _CSV(run / "evals.csv")
     envs = _make_vec_env(env_cfg, cfg.level, a.num_envs, cfg.seed)
@@ -219,12 +253,36 @@ def train(cfg) -> Path:
     return run
 
 
+def _flat_keys(cfg, prefix=""):
+    """Tên đầy đủ (algo.lr, ...) của mọi khóa; mục rỗng (model: {}) được giữ như một khóa."""
+    for key, value in cfg.items():
+        if isinstance(value, dict) and value:
+            yield from _flat_keys(value, f"{prefix}{key}.")
+        else:
+            yield f"{prefix}{key}"
+
+
+def _unknown_keys(cfg):
+    """Các khóa không có trong configs/default.yaml, kèm gợi ý tên gần đúng. Mục `model` nhận khóa tùy ý."""
+    known = list(_flat_keys(OmegaConf.to_container(OmegaConf.load(DEFAULT_CONFIG))))
+    messages = []
+    for key in _flat_keys(OmegaConf.to_container(cfg)):
+        if key not in known and not key.startswith("model."):
+            close = difflib.get_close_matches(key, known, n=1)
+            messages.append(key + (f" (ý bạn là {close[0]}?)" if close else ""))
+    return messages
+
+
 def load_config(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default="configs/default.yaml")
     p.add_argument("overrides", nargs="*", help="khóa=giá trị, ví dụ algo.lr=1e-4 env.noop_max=0")
     args = p.parse_args(argv)
-    return OmegaConf.merge(OmegaConf.load(args.config), OmegaConf.from_dotlist(args.overrides))
+    cfg = OmegaConf.merge(OmegaConf.load(args.config), OmegaConf.from_dotlist(args.overrides))
+    unknown = _unknown_keys(cfg)
+    if unknown:  # nếu bỏ qua, khóa gõ sai không có tác dụng mà lần chạy vẫn tiếp tục
+        p.error(f"khóa cấu hình không có trong configs/default.yaml: {', '.join(unknown)}")
+    return cfg
 
 
 if __name__ == "__main__":

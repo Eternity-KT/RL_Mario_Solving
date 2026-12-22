@@ -4,13 +4,14 @@ Bịt các chỗ mà tests/test_wrappers.py không bắt được (đã thử c�
   - FrameSkip max-pool trên MỌI khung thay vì chỉ HAI khung cuối;
   - FrameSkip không dừng khi lượt bị cắt (truncated), không trả phần thưởng float32;
   - GrayResize khai báo observation_space sai kiểu / sai cận;
-  - ScalarizeReward không đọc số mục tiêu từ reward_space, làm mất các khóa info khác.
+  - ScalarizeReward không đọc số mục tiêu từ reward_space, làm mất các khóa info khác;
+  - RandomNoopStart lấy số NOOP từ bộ sinh số của môi trường gốc, thứ bị tạo lại ở mỗi lần reset không có seed.
 """
 import gymnasium as gym
 import numpy as np
 import pytest
 
-from mario_ppo.wrappers import FrameSkip, GrayResize, ScalarizeReward
+from mario_ppo.wrappers import FrameSkip, GrayResize, RandomNoopStart, ScalarizeReward
 
 
 class _Env(gym.Env):
@@ -104,3 +105,24 @@ def test_scalarize_reward_keeps_other_info_keys():
     _, _, _, _, info = env.step(0)
     assert info["x_pos"] == 1  # train.py / evaluate.py đọc x_pos từ info
     assert np.shape(info["vector_reward"]) == (5,)
+
+
+def test_random_noop_start_depends_only_on_seed_across_autoresets():
+    class _ReseedingEnv(_Env):  # như mo-supermario-v0: mỗi reset không có seed lại lấy entropy hệ thống
+        def reset(self, seed=None, options=None):
+            self._np_random, _ = gym.utils.seeding.np_random(seed)
+            return super().reset(seed=seed, options=options)
+
+    def noop_counts(seed):
+        env = RandomNoopStart(_ReseedingEnv(), max_noops=30)
+        env.reset(seed=seed)
+        counts = [env.unwrapped.k]
+        for _ in range(8):
+            env.reset()
+            counts.append(env.unwrapped.k)
+        return counts
+
+    first = noop_counts(1)
+    assert first == noop_counts(1)
+    assert first != noop_counts(2)
+    assert len(set(first)) > 1 and all(0 <= n <= 30 for n in first)

@@ -29,8 +29,14 @@ if ($LASTEXITCODE -eq 0 -and $ckpt) {
     $video = "$Run/videos/$([IO.Path]::GetFileNameWithoutExtension($ckpt)).mp4"
     if (Test-Path $video) { Copy-Item $video $dest -Force }
 }
-& $py scripts/run_summary.py $Run | Out-File -Encoding utf8 "$dest/summary.txt"
-Get-Content "$dest/summary.txt"
+$prevEnc = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    & $py scripts/run_summary.py $Run | Out-File -Encoding utf8 "$dest/summary.txt"
+    $code = $LASTEXITCODE
+} finally { [Console]::OutputEncoding = $prevEnc }
+if ($code -ne 0) { Write-Host "LỖI: không tạo được summary.txt (mã $code)." -ForegroundColor Red; exit 1 }
+Get-Content -Encoding UTF8 "$dest/summary.txt"
 
 if ($Zip) {
     $zipPath = "results/$level-$name.zip"

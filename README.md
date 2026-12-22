@@ -52,7 +52,7 @@ python -m mario_ppo.train --config configs/default.yaml level=1-4 algo.total_ste
 python -m mario_ppo.train algo.num_envs=8 run_dir=runs/1-1/thu-nghiem
 ```
 
-`--config` chọn tệp YAML. Đối số `khóa=giá_trị` ghi đè cấu hình theo tên khóa lồng nhau. Theo mặc định, mỗi lần cập nhật thu 256 bước trên 16 môi trường, thành 4096 mẫu.
+`--config` chọn tệp YAML. Đối số `khóa=giá_trị` ghi đè cấu hình theo tên khóa lồng nhau. Khóa không có trong `configs/default.yaml` bị từ chối (trừ mục `model`), nên khi thêm mẹo mới hãy khai báo khóa ở đó. Theo mặc định, mỗi lần cập nhật thu 256 bước trên 16 môi trường, thành 4096 mẫu.
 
 | Đầu ra trong `run_dir` | Nội dung |
 | --- | --- |
@@ -62,7 +62,7 @@ python -m mario_ppo.train algo.num_envs=8 run_dir=runs/1-1/thu-nghiem
 | `checkpoints/step_*.pt` | Model, optimizer, số bước và cấu hình. |
 | `videos/step_*.mp4` | Video khi bật đánh giá định kỳ và `video`. |
 
-- **Tiếp tục cùng run bằng `resume=<checkpoint.pt>`.** Chương trình khôi phục model, optimizer và số bước. Dùng lại cấu hình huấn luyện để giữ lịch LR. Đặt `run_dir` cũ nếu muốn ghi nối.
+- **Tiếp tục cùng run bằng `resume=<checkpoint.pt>`.** Chương trình khôi phục model, optimizer và số bước. Dùng lại cấu hình huấn luyện để giữ lịch LR. Đặt `run_dir` cũ nếu muốn ghi nối: `config.yaml` gốc được giữ nguyên, cấu hình phiên mới nằm ở `config_resume_*.yaml`, và các dòng CSV ghi sau checkpoint được chuyển sang `*_truoc_resume_*.csv`.
 - **Chuyển màn bằng `init_from=<checkpoint.pt>`.** Chương trình lấy trọng số, tạo optimizer mới và đếm bước từ 0.
 
 ```powershell
@@ -78,6 +78,14 @@ python -m mario_ppo.evaluate --ckpt runs/1-1/run1/checkpoints/step_005001216.pt 
 ```
 
 Giao thức chấm dùng 20 lượt, seed 2026 và ngưỡng `flag_rate >= 0.8`. Mỗi lượt có số NOOP đầu lượt được sinh từ seed. Dùng checkpoint cùng cấu hình đã lưu để đối chiếu. Lần đánh giá định kỳ trong lúc train có seed và số lượt riêng.
+
+Huấn luyện lại một run đã nộp từ đúng cấu hình của nó (chọn `run_dir` mới để không ghi vào run cũ):
+
+```powershell
+python -m mario_ppo.train --config runs/4-4/v3_guide_from_1_1/config.yaml run_dir=runs/4-4/chay-lai
+```
+
+Hai lần huấn luyện cùng cấu hình và cùng seed trên một máy CPU cho kết quả trùng nhau. Các run đã nộp được huấn luyện trước khi sửa lỗi seed của NOOP và trên phần cứng khác, nên chạy lại chỉ cho kết quả tương đương, không trùng từng bit. Đánh giá các checkpoint đã nộp không bị ảnh hưởng.
 
 | Màn | Tỉ lệ chạm cờ trong JSON gốc |
 | --- | ---: |

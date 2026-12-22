@@ -7,6 +7,7 @@
 Xuất 07_gamma_compare.png (300 DPI) và gamma_compare_summary.txt (bảng số liệu dùng cho báo cáo).
 """
 import argparse
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -36,6 +37,8 @@ def first_reach(steps, y, th):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", nargs=2, type=Path, default=[Path("runs/1-1/run1"), Path("runs/1-1/gamma099")])
     p.add_argument("--labels", nargs=2, default=["γ = 0.9", "γ = 0.99"])

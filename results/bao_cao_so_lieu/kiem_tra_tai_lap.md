@@ -47,3 +47,31 @@ Cả hai đều vượt ngưỡng 0,8 của đề.
 - Đề xuất cho báo cáo: ghi flag_rate 1-1 là **0,95–1,00** tùy máy (bản nộp chính thức 0,95, chạy lại trên clone sạch 1,00); 1-2 ổn định 0,95.
 
 Bản clone tạm đã được xóa sau khi kiểm tra.
+
+# Tái lập sau khi sửa lỗi seed của NOOP (2026-12-22)
+
+**Lỗi:** `RandomNoopStart` lấy số NOOP từ `self.np_random` của môi trường gốc. Môi trường này tạo lại bộ sinh số từ entropy hệ thống ở
+mỗi lần `reset()` không có seed (autoreset), nên chỉ lượt đầu tiên của mỗi môi trường theo seed. Hai lần huấn luyện cùng seed vì thế khác nhau.
+Lỗi chỉ nằm ở nhánh huấn luyện; `evaluate.py` tự sinh số NOOP và không dùng wrapper này.
+
+**Sửa:** wrapper giữ bộ sinh số riêng, chỉ đặt lại khi `reset(seed=...)`.
+
+**Huấn luyện:** chạy hai lần cùng seed trên CPU, so mọi cột của `progress.csv` (trừ `sps`) và mọi trọng số ở checkpoint cuối.
+
+| Cấu hình thử | Trước khi sửa | Sau khi sửa |
+|---|---|---|
+| 1 môi trường × 64 bước, 256 bước, 3 lượt kết thúc | khác nhau | trùng hoàn toàn |
+| 4 môi trường × 128 bước, 2048 bước, 25 lượt kết thúc | (không đo) | trùng hoàn toàn |
+
+**Đánh giá:** chấm lại 5 checkpoint (20 lượt, seed 2026, `OMP_NUM_THREADS=3`) trước và sau khi sửa. Mọi giá trị trong JSON trùng nhau, từng lượt một.
+
+| Màn | Trước | Sau | Đã nộp trong `results/` |
+|---|---:|---:|---:|
+| 1-1 | 1,00 | 1,00 | 0,95 |
+| 1-2 | 0,95 | 0,95 | 0,95 |
+| 5-1 | 0,90 | 0,90 | 0,90 |
+| 4-4 | 1,00 | 1,00 | 0,95 |
+| 8-1 (không nộp) | 0,80 | 0,80 | 0,75 |
+
+**Giới hạn:** các run đã nộp được huấn luyện trước khi sửa và trên phần cứng khác, nên huấn luyện lại chỉ cho kết quả tương đương,
+không trùng từng bit với checkpoint đã nộp. Tính trùng khớp của huấn luyện mới được kiểm trên các lần chạy ngắn, một máy, CPU.

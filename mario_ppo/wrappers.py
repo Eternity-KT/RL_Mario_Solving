@@ -80,17 +80,24 @@ class XPosWrapFix(gym.Wrapper):
 
 class RandomNoopStart(gym.Wrapper):
     """Mỗi lượt bắt đầu sau một số ngẫu nhiên 0..max_noops bước NOOP, để chính sách không học thuộc một
-    nhịp thời gian duy nhất. Script đánh giá dùng cùng ý tưởng với các số NOOP cố định theo seed."""
+    nhịp thời gian duy nhất. Script đánh giá dùng cùng ý tưởng với các số NOOP cố định theo seed.
+
+    Wrapper giữ bộ sinh số riêng, chỉ đặt lại khi reset(seed=...). Không dùng self.np_random: môi trường gốc
+    tạo lại nó từ entropy hệ thống ở mỗi lần reset không có seed (autoreset), khiến hai lần huấn luyện cùng
+    seed vẫn khác nhau."""
 
     NOOP = 0
 
     def __init__(self, env, max_noops):
         super().__init__(env)
         self.max_noops = max_noops
+        self._rng = np.random.default_rng()
 
     def reset(self, **kwargs):
+        if kwargs.get("seed") is not None:
+            self._rng = np.random.default_rng(kwargs["seed"])
         obs, info = self.env.reset(**kwargs)
-        for _ in range(int(self.np_random.integers(0, self.max_noops + 1))):
+        for _ in range(int(self._rng.integers(0, self.max_noops + 1))):
             obs, _, terminated, truncated, info = self.env.step(self.NOOP)
             if terminated or truncated:
                 return self.env.reset()

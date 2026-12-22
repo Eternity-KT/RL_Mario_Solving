@@ -31,6 +31,7 @@ $cmd = @("-m", "mario_ppo.evaluate", "--ckpt", $Ckpt, "--level", $Level, "--epis
 if (-not $NoVideo) { $cmd += @("--video", "$Level.mp4") }
 
 Write-Host "== python $($cmd -join ' ')" -ForegroundColor Cyan
+$env:PYTHONIOENCODING = "utf-8"  # evaluate.py in tiếng Việt; khi bị pipe, cp1252 sẽ báo lỗi
 & $py @cmd
 if ($LASTEXITCODE -eq 0) { Write-Host "Đã ghi $out$(if (-not $NoVideo) { " và $Level.mp4" })" -ForegroundColor Green }
 exit $LASTEXITCODE

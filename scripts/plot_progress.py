@@ -8,6 +8,7 @@ Mặc định lưu <run>/progress.png (một run) hoặc results/compare.png (nh
 """
 import argparse
 import csv
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -43,6 +44,8 @@ def read(path):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser()
     p.add_argument("runs", nargs="+", type=Path)
     p.add_argument("--labels", nargs="*")

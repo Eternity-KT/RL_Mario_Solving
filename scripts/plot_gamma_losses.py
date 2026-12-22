@@ -6,6 +6,7 @@ Bổ sung cho Biểu đồ 7 (scripts/plot_gamma_compare.py, cùng phong cách).
 và in ra bảng trung bình theo cửa sổ 0.5M bước (số liệu thô, chưa làm trơn) dùng cho loss_summary.md.
 """
 import argparse
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -31,6 +32,8 @@ PANELS = [
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", nargs=2, type=Path, default=[Path("runs/1-1/run1"), Path("runs/1-1/gamma099")])
     p.add_argument("--labels", nargs=2, default=["γ = 0.9", "γ = 0.99"])

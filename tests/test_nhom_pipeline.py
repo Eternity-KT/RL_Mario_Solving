@@ -5,12 +5,14 @@ Bịt các chỗ mà tests/test_pipeline.py không bắt được:
   - phần thưởng khi đánh giá phải là w · r thô; không gian quan sát khớp quan sát thật;
   - nội dung progress.csv, evals.csv, config.yaml, checkpoint (có optimizer);
   - chạy tiếp (resume) từ checkpoint: khôi phục trọng số, số bước, lịch giảm tốc độ học;
-  - evaluate tái lập được với cùng seed; dòng lệnh của train (load_config) và evaluate (main).
+  - chạy tiếp trong chính run_dir cũ: giữ config.yaml gốc, không để số bước trong CSV bị trùng;
+  - train và evaluate tái lập được với cùng seed; dòng lệnh của train (load_config) và evaluate (main).
 Chạy trên trình giả lập thật, mất khoảng 15-30 giây.
 """
 import csv
 import json
 import math
+import shutil
 
 import gymnasium as gym
 import numpy as np
@@ -174,6 +176,38 @@ def test_init_from_transfers_weights_and_restarts_step_count(trained, tmp_path):
         assert torch.equal(ck2["model"][k], v), k
 
 
+def test_resume_in_place_keeps_original_config_and_trims_logs(trained, tmp_path):
+    from mario_ppo.train import train
+    run = tmp_path / "run"
+    shutil.copytree(trained, run)
+    original = (run / "config.yaml").read_bytes()
+    # Giả lập phiên trước dừng giữa chừng: checkpoint cuối ở bước 32 nhưng CSV đã ghi tới bước 64.
+    (run / "checkpoints" / "step_000000064.pt").unlink()
+
+    train(_cfg(run, resume=str(run / "checkpoints" / "step_000000032.pt"), eval_episodes=0))
+
+    assert (run / "config.yaml").read_bytes() == original
+    assert len(list(run.glob("config_resume_*.yaml"))) == 1
+    assert [int(r["global_step"]) for r in _rows(run / "progress.csv")] == [16, 32, 48, 64]
+    assert [int(r["global_step"]) for r in _rows(run / "evals.csv")] == [32]
+    backup, = run.glob("progress_truoc_resume_*.csv")
+    assert backup.read_bytes() == (trained / "progress.csv").read_bytes()
+
+
+def test_training_is_reproducible_with_random_noops(tmp_path):
+    """Cùng seed, có NOOP ngẫu nhiên và nhiều lần autoreset: mọi số liệu và trọng số phải trùng khớp."""
+    from mario_ppo.train import train
+    # Ngưỡng kẹt 31 > 30 NOOP: lượt ngắn để có nhiều autoreset, nhưng không bị cắt ngay trong lúc NOOP.
+    over = {"env.noop_max": 30, "env.max_no_progress_steps": 31, "device": "cpu", "eval_episodes": 0,
+            "algo.num_steps": 64, "algo.total_steps": 256, "checkpoint_every": 256}
+    runs = [train(_cfg(tmp_path / name, **over)) for name in ("a", "b")]
+    rows = [[{k: v for k, v in r.items() if k != "sps"} for r in _rows(run / "progress.csv")] for run in runs]
+    assert int(rows[0][-1]["episodes"]) >= 2  # đã có reset không kèm seed, chỗ từng mất tính tái lập
+    assert rows[0] == rows[1]
+    a, b = (torch.load(run / "checkpoints" / "step_000000256.pt", weights_only=False)["model"] for run in runs)
+    assert all(torch.equal(a[k], b[k]) for k in a)
+
+
 def test_evaluate_is_reproducible_and_cli_writes_json(trained, tmp_path):
     from mario_ppo.evaluate import evaluate_checkpoint, main
     ckpt = trained / "checkpoints" / "step_000000064.pt"
@@ -195,3 +229,12 @@ def test_load_config_merges_command_line_overrides():
     assert isinstance(cfg.algo.lr, float) and cfg.algo.lr == pytest.approx(1e-4)
     assert cfg.level == "1-2" and cfg.env.noop_max == 0
     assert cfg.algo.num_envs == default.algo.num_envs  # các khóa khác giữ nguyên
+
+
+def test_load_config_rejects_unknown_keys(capsys):
+    from mario_ppo.train import load_config
+    for typo, hint in (("algo.gama=0.99", "algo.gamma"), ("maze_guide_bonus=25", "env.maze_guide_bonus")):
+        with pytest.raises(SystemExit):
+            load_config([typo])
+        assert hint in capsys.readouterr().err
+    assert load_config(["model.width=64"]).model.width == 64  # mục model dành cho tham số mạng của nhóm

@@ -14,6 +14,7 @@ Với các lượt thất bại, lưu khung hình RGB gốc ~0.5 giây trước 
 """
 import argparse
 import json
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -73,6 +74,8 @@ def run(model, level, env_cfg, episodes, seed, max_steps, max_noop=30, frames_di
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ckpt", required=True)
     p.add_argument("--level", required=True)

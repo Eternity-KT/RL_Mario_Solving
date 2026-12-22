@@ -62,6 +62,8 @@ def _warnings(progress):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser()
     p.add_argument("run", type=Path)
     p.add_argument("--best-ckpt", action="store_true")

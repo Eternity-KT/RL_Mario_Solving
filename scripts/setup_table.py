@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import statistics
+import sys
 from pathlib import Path
 
 import yaml
@@ -99,6 +100,8 @@ def timing(progress: Path) -> dict:
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="results/bao_cao_so_lieu/thiet_lap_huan_luyen.md")
     args = ap.parse_args()

@@ -61,7 +61,7 @@
 
 % =================================================================================================
 \begin{abstract}
-Nhóm tự cài đặt PPO kiểu actor--critic \citep{schulman2017ppo} với GAE \citep{schulman2016gae} và mục tiêu cắt, rồi huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên \code{mo-supermario-v0}. Bản cài đặt qua 90/90 bài kiểm thử. Nhóm nộp bốn màn: \textbf{1-1} huấn luyện từ đầu (5 triệu bước), \textbf{1-2} là màn thưởng chọn trong danh sách của đề, còn \textbf{5-1} và \textbf{4-4} là hai màn ngoài danh sách; ba màn sau đều khởi tạo từ checkpoint 1-1 của nhóm. Theo giao thức chấm (seed 2026, 20 lượt), \flag{} đạt 0,95 ở 1-1, 1-2 và 4-4, và 0,90 ở 5-1. Màn 4-4 là lâu đài mê cung, chỉ vượt được sau khi nhóm đo cơ chế cổng trên trình giả lập và thêm một wrapper định hình phần thưởng theo thế năng, chỉ dùng khi huấn luyện. Thí nghiệm so sánh trên 1-1 cho thấy $\gamma=0,99$ đạt các ngưỡng tỉ lệ chạm cờ chậm hơn $\gamma=0,9$ khoảng 130--260 nghìn bước, giữ entropy cao hơn, và gần như bắt kịp từ 1,5--2 triệu bước.
+Nhóm tự cài đặt PPO kiểu actor--critic \citep{schulman2017ppo} với GAE \citep{schulman2016gae} và mục tiêu cắt, rồi huấn luyện tác tử chơi Super Mario Bros từ điểm ảnh trên \code{mo-supermario-v0}. Bản cài đặt qua 98/98 bài kiểm thử. Nhóm nộp bốn màn: \textbf{1-1} huấn luyện từ đầu (5 triệu bước), \textbf{1-2} là màn thưởng chọn trong danh sách của đề, còn \textbf{5-1} và \textbf{4-4} là hai màn ngoài danh sách; ba màn sau đều khởi tạo từ checkpoint 1-1 của nhóm. Theo giao thức chấm (seed 2026, 20 lượt), \flag{} đạt 0,95 ở 1-1, 1-2 và 4-4, và 0,90 ở 5-1. Màn 4-4 là lâu đài mê cung, chỉ vượt được sau khi nhóm đo cơ chế cổng trên trình giả lập và thêm một wrapper định hình phần thưởng theo thế năng, chỉ dùng khi huấn luyện. Thí nghiệm so sánh trên 1-1 cho thấy $\gamma=0,99$ đạt các ngưỡng tỉ lệ chạm cờ chậm hơn $\gamma=0,9$ khoảng 130--260 nghìn bước, giữ entropy cao hơn, và gần như bắt kịp từ 1,5--2 triệu bước.
 \end{abstract}
 
 % =================================================================================================
@@ -120,7 +120,7 @@ Môi trường vector của Gymnasium \citep{towers2024gymnasium} dùng \code{Au
 
 \paragraph{Lỗi đã gặp: học chuyển giao bằng \code{resume=}.} Khi chuyển sang 1-2 bằng \code{resume=} từ checkpoint 1-1, vòng huấn luyện khôi phục cả \code{global_step} của màn nguồn ($\approx$5 triệu bước). Vì vòng lặp chạy \texttt{while global\_step < total\_steps} và tốc độ học tính theo \code{linear_schedule(lr, global_step, total_steps)}, lần chạy 1-2 hoặc \emph{dừng ngay}, hoặc chạy với tốc độ học gần 0. Nhóm thêm tùy chọn \code{init_from=} (chỉ nạp trọng số, tạo optimizer mới, đếm bước từ 0) cùng bài kiểm thử xác nhận lần chạy đủ số bước, tốc độ học bắt đầu lại từ $2,5\cdot10^{-4}$ và checkpoint ở bước 0 giữ nguyên trọng số nguồn. Các lần chạy 1-2, 5-1 và 4-4 đều dùng \code{init_from}.
 
-\paragraph{Kiểm thử.} Bảng~\ref{tab:pytest} tóm tắt kết quả \code{pytest}. Ngoài 35 bài công khai của đề, nhóm viết thêm 55 bài, tập trung vào các chỗ dễ sai: cắt lượt giữa đoạn thu, bootstrap từ \code{final_obs}, \code{resume} và \code{init_from}, tính tái lập của đánh giá và các wrapper mê cung 4-4.
+\paragraph{Kiểm thử.} Bảng~\ref{tab:pytest} tóm tắt kết quả \code{pytest}. Ngoài 35 bài công khai của đề, nhóm viết thêm 63 bài, tập trung vào các chỗ dễ sai: cắt lượt giữa đoạn thu, bootstrap từ \code{final_obs}, \code{resume} và \code{init_from}, tính tái lập của huấn luyện và đánh giá, và các wrapper mê cung 4-4.
 
 \begin{table}[t]
 \centering\footnotesize
@@ -137,15 +137,16 @@ PPO & mất mát cắt, value loss, approxKL/clipfrac, \code{ppo_update} & 10/10
 Tích hợp & \code{make_env}, huấn luyện tí hon, \code{evaluate} & 5/5 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Bộ nhóm tự viết}}\\
-Wrapper & bổ sung cho các wrapper & 8/8 \\
+Wrapper & bổ sung cho các wrapper & 9/9 \\
 PPO/GAE & bổ sung cho PPO và GAE & 11/11 \\
-Tích hợp & \code{resume}, \code{init_from}, đánh giá tái lập & 10/10 \\
+Tích hợp & \code{resume}, \code{init_from}, huấn luyện và đánh giá tái lập & 13/13 \\
 Mê cung 4-4 & \code{MazeLoopPenalty}, \code{MazeCorridorGuide} & 22/22 \\
+Hồi quy & GAE một bước, tệp kết quả, số liệu $\gamma$ & 4/4 \\
 \midrule
-\textbf{Tổng} & & \textbf{90/90} \\
+\textbf{Tổng} & & \textbf{98/98} \\
 \bottomrule
 \end{tabular}
-\caption{Kết quả \texttt{pytest -v} (Windows 11, Python 3.11.9, torch 2.15.0 CPU, 47 giây). Bộ wrapper công khai gồm 7 bài của đề và 4 bài nhóm thêm; 35 bài công khai của đề đạt 35/35.}
+\caption{Kết quả \texttt{pytest -v} (Windows 11, Python 3.11.9, torch 2.15.0 CPU). Bộ wrapper công khai gồm 7 bài của đề và 4 bài nhóm thêm; 35 bài công khai của đề đạt 35/35.}
 \label{tab:pytest}
 \end{table}
 
@@ -287,7 +288,7 @@ Giao thức chấm ở 2\tr & không có$^{*}$ & 0,70 ($x$ TB 2778,55) \\
 
 Cả hai lần chạy đều tối ưu ổn định (Hình~\ref{fig:gammaloss}, Phụ lục~\ref{app:figs}): approxKL luôn dưới khoảng 0,013 và tỉ lệ cắt nằm trong 0,05--0,13, nên khác biệt giữa hai giá trị $\gamma$ nằm ở \emph{tốc độ học}, không ở độ ổn định của PPO. Với $\gamma=0,99$, approxKL thấp hơn trong đoạn 0,5--1,5 triệu bước (bằng 0,84--0,91 lần của $\gamma=0,9$): mỗi lần cập nhật làm chính sách thay đổi ít hơn, khớp với entropy cao hơn. Value loss chỉ so sánh được tương đối vì \code{NormalizeReward} chuẩn hóa phần thưởng theo chính $\gamma$ của lần chạy.
 
-\paragraph{Kết luận.} Giả thuyết được xác nhận một phần: trên 1-1, $\gamma=0,9$ hội tụ nhanh hơn ở giai đoạn đầu và không thua kém ở 2 triệu bước, nên nhóm giữ $\gamma=0,9$ cho 1-1, 1-2 và 5-1. Ngược lại, ở 4-4, nơi phạt và thưởng tới trễ hàng chục bước, nhóm tăng $\gamma$ lên 0,97 (Mục~\ref{sec:44fail}). \emph{Giới hạn:} do hết thời gian tính toán, mỗi cấu hình chỉ có \emph{một seed}, nên chênh lệch vài trăm nghìn bước có thể một phần do ngẫu nhiên; không có số liệu theo giao thức chấm của $\gamma=0,9$ tại đúng 2 triệu bước để so với con số 0,70; và hai lần chạy dùng phần cứng khác nhau (Colab và Kaggle) nên không trùng nhau từng bit dù cùng seed. Nếu có thêm thời gian, nhóm sẽ chạy seed 2 cho mỗi cấu hình và giữ checkpoint ở mọi mốc 0,5 triệu bước.
+\paragraph{Kết luận.} Giả thuyết được xác nhận một phần: trên 1-1, $\gamma=0,9$ hội tụ nhanh hơn ở giai đoạn đầu và không thua kém ở 2 triệu bước, nên nhóm giữ $\gamma=0,9$ cho 1-1, 1-2 và 5-1. Ngược lại, ở 4-4, nơi phạt và thưởng tới trễ hàng chục bước, nhóm tăng $\gamma$ lên 0,97 (Mục~\ref{sec:44fail}). \emph{Giới hạn:} do hết thời gian tính toán, mỗi cấu hình chỉ có \emph{một seed}, nên chênh lệch vài trăm nghìn bước có thể một phần do ngẫu nhiên; không có số liệu theo giao thức chấm của $\gamma=0,9$ tại đúng 2 triệu bước để so với con số 0,70; và các lần chạy này không lặp lại được từng bit dù giữ seed, do phần cứng khác nhau (Colab và Kaggle) và do số NOOP đầu lượt khi đó chỉ theo seed ở lượt đầu tiên. Nhóm đã sửa lỗi NOOP sau các lần chạy đã nộp: trong bài kiểm thử ngắn trên CPU, hai lần huấn luyện cùng seed nay trùng nhau hoàn toàn. Nếu có thêm thời gian, nhóm sẽ chạy seed 2 cho mỗi cấu hình và giữ checkpoint ở mọi mốc 0,5 triệu bước.
 
 % =================================================================================================
 \section{Phân tích thất bại}

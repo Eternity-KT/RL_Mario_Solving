@@ -2,20 +2,27 @@
 #   .\scripts\package_submission.ps1 -Nhom 5
 #   .\scripts\package_submission.ps1 -Nhom 5 -Report docs\bao-cao\acl\bao-cao.pdf -Slides docs\bao-cao\slide\trinh-chieu.pdf
 #   .\scripts\package_submission.ps1 -Nhom 5 -OutDir $env:TEMP\thu-dong-goi
+#   .\scripts\package_submission.ps1 -Nhom 5 -IncludeUntracked      # kèm cả tệp mới chưa commit
 # Nội dung: mọi tệp git đang theo dõi (mã nguồn, cấu hình, test, notebook, results/...), cộng thêm
 # config.yaml/progress.csv/evals.csv + checkpoint cuối của các run nộp, JSON và video của evaluate.py
 # (video bị .gitignore nên phải thêm tay), báo cáo PDF và slide nếu có.
+# Tệp chưa commit KHÔNG được đóng gói (chỉ liệt kê để kiểm tra), trừ khi có -IncludeUntracked. Tài liệu riêng của
+# nhóm trong $private không bao giờ được đóng gói, kể cả khi đã commit.
 # Thiếu checkpoint/JSON/video bắt buộc -> dừng với lỗi; thiếu báo cáo/slide -> chỉ cảnh báo.
 param(
     [Parameter(Mandatory = $true)][int]$Nhom,
     [string]$Report = "",
     [string]$Slides = "",
-    [string]$OutDir = "dist"
+    [string]$OutDir = "dist",
+    [switch]$IncludeUntracked
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+# Thư mục riêng của nhóm, không nộp.
+$private = @("docs/on-tap-van-dap/")
 
 # Tệp bắt buộc ngoài mã nguồn (đường dẫn tương đối, dấu "/").
 $required = @(
@@ -54,15 +61,25 @@ $prevEnc = [Console]::OutputEncoding
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $tracked = @(git -c core.quotepath=off ls-files)
 $gitCode = $LASTEXITCODE
-# tệp mới chưa commit nhưng không bị .gitignore (vd. script/kết quả vừa tạo) cũng được đóng gói, kèm cảnh báo
+# tệp mới chưa commit và không bị .gitignore (vd. script/kết quả vừa tạo)
 $untracked = @(git -c core.quotepath=off ls-files --others --exclude-standard)
 [Console]::OutputEncoding = $prevEnc
 if ($gitCode -ne 0) { Write-Host "Lệnh git ls-files lỗi (mã $gitCode)." -ForegroundColor Red; exit 1 }
 
+function Test-Private($path) { foreach ($d in $private) { if ($path.StartsWith($d)) { return $true } }; return $false }
+$tracked = @($tracked | Where-Object { -not (Test-Private $_) })
+$untracked = @($untracked | Where-Object { -not (Test-Private $_) })
+
 # Danh sách (đường dẫn trong zip -> tệp nguồn), không trùng lặp.
 $entries = [ordered]@{}
 if ($untracked.Count -gt 0) {
-    Write-Host "CẢNH BÁO: $($untracked.Count) tệp chưa commit vẫn được đóng gói (đánh dấu ?):" -ForegroundColor Yellow
+    if ($IncludeUntracked) {
+        Write-Host "CẢNH BÁO: $($untracked.Count) tệp chưa commit cũng được đóng gói (đánh dấu ?)." -ForegroundColor Yellow
+    } else {
+        Write-Host "CẢNH BÁO: $($untracked.Count) tệp chưa commit KHÔNG được đóng gói (thêm -IncludeUntracked nếu cần):" -ForegroundColor Yellow
+        $untracked | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
+        $untracked = @()
+    }
 }
 foreach ($f in $tracked + $untracked + $required) {
     if ((Test-Path -LiteralPath $f -PathType Leaf) -and -not $entries.Contains($f)) { $entries[$f] = (Resolve-Path -LiteralPath $f).Path }

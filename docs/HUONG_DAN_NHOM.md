@@ -33,7 +33,7 @@ Mỗi người làm trên nhánh riêng (đặt tên tự do), tách từ nhánh
 
 | Người | Tệp chính | Bài test công khai phải PASS | Bài bổ sung của nhóm phải PASS |
 |---|---|---|---|
-| 1 | `mario_ppo/wrappers.py`, `mario_ppo/env.py` (mẹo) | `tests/test_wrappers.py` (7 bài) | `tests/test_nhom_wrappers.py` (8 bài) |
+| 1 | `mario_ppo/wrappers.py`, `mario_ppo/env.py` (mẹo) | `tests/test_wrappers.py` (7 bài) | `tests/test_nhom_wrappers.py` (9 bài) |
 | 2 | `mario_ppo/model.py` | `tests/test_model.py` (5 bài) | (chưa cần) |
 | 3 | `mario_ppo/ppo.py` | `tests/test_gae.py` (8 bài), `tests/test_ppo.py` (10 bài) | `tests/test_nhom_ppo.py` (11 bài) |
 | 4 | `train.py`, `configs/`, `scripts/`, `tests/` | `tests/test_pipeline.py` và toàn bộ `pytest -q` | `tests/test_nhom_pipeline.py` và các test tích hợp bổ sung. Dùng `python -m pytest --collect-only -q` để đếm test của commit hiện tại. |
@@ -72,7 +72,7 @@ Ví dụ:
 ```powershell
 .\scripts\smoke_test.ps1
 .\scripts\train.ps1 -Name run1                                       # 1-1, 5M bước
-.\scripts\train.ps1 -Name run1 -Continue                             # máy tắt giữa chừng -> chạy tiếp
+.\scripts\train.ps1 -Name run1 -Continue                             # máy tắt giữa chừng -> chạy tiếp với config.yaml đã lưu của run1
 .\scripts\train.ps1 -Name run2 -Extra env.max_no_progress_steps=200  # bật mẹo của Người 1
 python scripts\run_summary.py runs\1-1\run1                          # xem tiến độ
 .\scripts\evaluate.ps1 -Run runs/1-1/run1                            # tự lấy checkpoint tốt nhất

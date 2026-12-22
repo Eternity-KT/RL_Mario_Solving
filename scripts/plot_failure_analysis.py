@@ -10,6 +10,7 @@ Xuất results/phan_tich_that_bai/08_failure_analysis.png (300 DPI) và in bản
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -49,6 +50,8 @@ def clusters(xs, gap=60):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # khi bị pipe trên Windows, cp1252 không in được tiếng Việt
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dir", type=Path, default=Path("results/phan_tich_that_bai"))
     p.add_argument("--dpi", type=int, default=300)

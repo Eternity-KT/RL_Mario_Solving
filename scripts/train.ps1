@@ -3,7 +3,7 @@
 #   .\scripts\train.ps1 -Name run1 -Steps 5000000
 #   .\scripts\train.ps1 -Name run2 -Extra env.max_no_progress_steps=200,algo.ent_coef=0.02
 #   .\scripts\train.ps1 -Level 1-2 -Name transfer -InitFrom runs/1-1/run1/checkpoints/step_005001216.pt  # transfer: chỉ lấy trọng số
-#   .\scripts\train.ps1 -Name run1 -Continue              # chạy tiếp từ checkpoint mới nhất của run1
+#   .\scripts\train.ps1 -Name run1 -Continue              # chạy tiếp từ checkpoint mới nhất, dùng lại config.yaml của run1
 # Kết quả: runs/<Level>/<Name>/ (config.yaml, progress.csv, evals.csv, checkpoints/, videos/, train.log)
 param(
     [string]$Level = "1-1",
@@ -31,6 +31,9 @@ if ($Continue) {
     if (-not $last) { Write-Host "Không có checkpoint trong $runDir để chạy tiếp." -ForegroundColor Red; exit 1 }
     $Resume = "$runDir/checkpoints/$($last.Name)"
 }
+# Chạy tiếp thì giữ cấu hình đã lưu của run (gồm cả các khóa -Extra lần trước); chỉ ghi đè tham số được truyền rõ ràng.
+$reuse = $Continue -and -not $PSBoundParameters.ContainsKey("Config") -and (Test-Path "$runDir/config.yaml")
+if ($reuse) { $Config = "$runDir/config.yaml" }
 
 $threads = [Environment]::ProcessorCount
 if ($NumEnvs -le 0) {
@@ -41,8 +44,10 @@ if ($TorchThreads -le 0) {
     if ($threads -ge 16) { $TorchThreads = 8 } elseif ($threads -ge 8) { $TorchThreads = 4 } else { $TorchThreads = 2 }
 }
 
-$args_ = @("-m", "mario_ppo.train", "--config", $Config, "level=$Level", "seed=$Seed", "run_dir=$runDir",
-           "algo.num_envs=$NumEnvs", "torch_threads=$TorchThreads")
+$args_ = @("-m", "mario_ppo.train", "--config", $Config, "level=$Level", "run_dir=$runDir")
+if (-not $reuse -or $PSBoundParameters.ContainsKey("Seed")) { $args_ += "seed=$Seed" }
+if (-not $reuse -or $PSBoundParameters.ContainsKey("NumEnvs")) { $args_ += "algo.num_envs=$NumEnvs" }
+if (-not $reuse -or $PSBoundParameters.ContainsKey("TorchThreads")) { $args_ += "torch_threads=$TorchThreads" }
 if ($Steps -gt 0) { $args_ += "algo.total_steps=$Steps" }
 if ($Resume) { $args_ += "resume=$Resume" } elseif ($InitFrom) { $args_ += "init_from=$InitFrom" }
 $args_ += $Extra
@@ -50,11 +55,17 @@ $args_ += $Extra
 New-Item -ItemType Directory -Force $runDir | Out-Null
 $log = "$runDir/train.log"
 Write-Host "== $(Get-Date -Format s)  python $($args_ -join ' ')" -ForegroundColor Cyan
-"== $(Get-Date -Format s)  python $($args_ -join ' ')" | Add-Content $log
+"== $(Get-Date -Format s)  python $($args_ -join ' ')" | Add-Content $log -Encoding UTF8
 $env:PYTHONUNBUFFERED = "1"
 $env:PYTHONIOENCODING = "utf-8"
-& $py @args_ 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append
-$code = $LASTEXITCODE
-"== kết thúc lúc $(Get-Date -Format s), mã thoát $code" | Add-Content $log
-if (Test-Path "$runDir/progress.csv") { & $py scripts/run_summary.py $runDir }
+# Windows PowerShell 5.1 coi dòng stderr đầu tiên (ví dụ cảnh báo của Gym) là lỗi và dừng script nếu để "Stop".
+$ErrorActionPreference = "Continue"
+$prevEnc = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    & $py @args_ 2>&1 | ForEach-Object { $line = "$_"; Add-Content $log $line -Encoding UTF8; $line }
+    $code = $LASTEXITCODE
+    "== kết thúc lúc $(Get-Date -Format s), mã thoát $code" | Add-Content $log -Encoding UTF8
+    if (Test-Path "$runDir/progress.csv") { & $py scripts/run_summary.py $runDir }
+} finally { [Console]::OutputEncoding = $prevEnc }
 exit $code
