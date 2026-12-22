@@ -1,4 +1,4 @@
-"""Vẽ lại hai biểu đồ đơn giản cho slide (nhãn tiếng Việt, không chú giải thừa).
+"""Vẽ lại ba biểu đồ đơn giản cho slide (nhãn tiếng Việt, không chú giải thừa).
 
 Chạy từ gốc kho:  python docs/bao-cao/slide-beamer/ve-hinh.py
 """
@@ -26,7 +26,7 @@ plt.rcParams.update({
     "ytick.color": "#333333",
 })
 
-XANH, CAM, TIM, DO = "#2b4fb3", "#e07b00", "#7d3c98", "#c0392b"
+XANH, CAM, TIM, DO, LA = "#2b4fb3", "#e07b00", "#7d3c98", "#c0392b", "#1e8449"
 phay = FuncFormatter(lambda v, _: f"{v:g}".replace(".", ","))
 
 
@@ -78,5 +78,29 @@ for ax in (t, p):
 p.yaxis.set_major_formatter(phay)
 fig.tight_layout(pad=0.3, w_pad=1.2)
 fig.savefig(OUT / "gamma.png", dpi=300)
+plt.close(fig)
+# 3) So sánh thuật toán trên 4-4: tỉ lệ qua màn khi đánh giá định kỳ (10 ván mỗi mốc, chơi từ đầu màn)
+# PPO + dẫn đường đọc từ evals.csv. Go-Explore và RND chưa có log trong kho: giá trị đọc lại từ
+# results/so_sanh_4_4/compare_4_4_3way.png (các điểm đều là bội của 0,1); thay bằng evals.csv khi có.
+moc = [0.25 * k for k in range(1, 25)]
+go_explore = [0, 0, 0, 0, 0, 0, 0, 30, 70, 80, 90, 80, 90, 80, 80, 100, 100, 80, 100, 100, 100, 100, 90, 90]
+rnd = [0] * 24
+ev = pd.read_csv(ROOT / "runs/4-4/v3_guide_from_1_1/evals.csv")
+fig, ax = plt.subplots(figsize=(4.6, 2.25))
+ax.axhline(80, color=DO, ls="--", lw=1)
+ax.plot(moc, rnd, color=CAM, lw=1.6, marker="^", ms=4, clip_on=False)
+ax.plot(moc, go_explore, color=LA, lw=1.6, marker="o", ms=4)
+ax.plot(ev["global_step"] / 1e6, ev["flag_rate"] * 100, color=XANH, lw=1.6, marker="s", ms=4)
+ax.text(1.95, 55, "Go-Explore", color=LA, fontsize=9, fontweight="bold", ha="right")
+ax.text(3.27, 40, "PPO + dẫn đường", color=XANH, fontsize=9, fontweight="bold")
+ax.text(3.27, 7, "PPO + RND:\n0% suốt 20,4 triệu bước", color=CAM, fontsize=7.5, fontweight="bold")
+ax.text(0.05, 83, "ngưỡng qua màn (80%)", color=DO, va="bottom", fontsize=7.5)
+ax.set_xlim(0, 6.1)
+ax.set_ylim(-3, 105)
+ax.set_xlabel("Số bước đã tập (triệu)")
+ax.set_ylabel("Qua màn 4-4 (%)")
+ax.xaxis.set_major_formatter(phay)
+fig.tight_layout(pad=0.3)
+fig.savefig(OUT / "so-sanh-4-4.png", dpi=300)
 plt.close(fig)
 print("xong:", sorted(x.name for x in OUT.iterdir()))

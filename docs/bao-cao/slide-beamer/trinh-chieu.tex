@@ -71,7 +71,7 @@
   \vspace{1mm}
   \begin{columns}[T]
     \column{0.47\textwidth}
-    \begin{block}{Thế nào là qua màn?}
+    \begin{block}{Điều kiện qua màn}
       Chạm cờ ít nhất \textbf{16/20} ván
     \end{block}
     \column{0.47\textwidth}
@@ -86,7 +86,7 @@
 
 % ------------------------------------------------------------------ 4
 \section{Cách làm}
-\begin{frame}{2.1 Làm gọn ảnh trước khi đưa cho máy}
+\begin{frame}{2.1 Tiền xử lý ảnh: bỏ màu, thu nhỏ, ghép 4 ảnh}
   \centering
   \begin{tikzpicture}[>=Stealth, line width=1.1pt]
     \node (rgb) {\includegraphics[height=2.3cm]{frame_1-1}};
@@ -116,7 +116,7 @@
   \fill[#5] (3.8,#1-0.17) rectangle ++(#4,0.34);
   \node[anchor=west, font=\small\bfseries, text=#5] at (3.9+#4,#1) {#6};
 }
-\begin{frame}{2.2 Chấm điểm cho Mario}
+\begin{frame}{2.2 Phần thưởng: ưu tiên đi tới và sống sót}
   \centering
   \begin{tikzpicture}
     \hang{0}{\faArrowRight}{Đi sang phải}{2.4}{xanhla}{cộng điểm}
@@ -127,9 +127,9 @@
   \end{tikzpicture}
 
   \vspace{3mm}
-  \begin{exampleblock}{Ý tưởng}
-    Ưu tiên \textbf{đi tới} và \textbf{sống sót}. Xu và quái chỉ cộng chút xíu
-    \ra Mario không mải mê ăn xu.
+  \begin{exampleblock}{Lý do chọn mức điểm}
+    Mục tiêu là tới đích. Xu và quái chỉ được cộng rất ít
+    để Mario không dừng lại ăn xu thay vì đi tiếp.
   \end{exampleblock}
 
   \vspace{1mm}
@@ -138,7 +138,7 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 6
-\begin{frame}{2.3 Bộ não của Mario: mạng nơ-ron và PPO}
+\begin{frame}{2.3 Mạng nơ-ron và thuật toán PPO}
   \centering
   \begin{tikzpicture}[>=Stealth, line width=1pt,
       hop/.style={draw=xanh, fill=xanh!7, rounded corners=3pt, align=center,
@@ -158,16 +158,16 @@
   \vspace{3mm}
   \begin{columns}[T]
     \column{0.64\textwidth}
-    \begin{block}{PPO dạy máy thế nào?}
+    \begin{block}{Nguyên tắc cập nhật của PPO}
       \begin{itemize}\setlength{\itemsep}{1.5mm}
         \item Nút vừa bấm \textbf{tốt hơn} mong đợi \ra bấm nhiều hơn,
           \textbf{tệ hơn} \ra bớt lại
         \item Mỗi lần chỉ sửa \textbf{một chút} (tối đa 20\%)
-          \ra không ``học quá tay''
+          \ra tránh thay đổi quá mạnh
       \end{itemize}
     \end{block}
     \column{0.31\textwidth}
-    \begin{exampleblock}{Kiểm tra mã}
+    \begin{exampleblock}{Kiểm thử mã nguồn}
       \centering
       {\Huge\bfseries 98/98}\\[1mm]
       bài kiểm thử đạt \dung
@@ -182,7 +182,7 @@
   \fill[#5] (0,#1-0.2) rectangle (#3,#1+0.2);
   \node[anchor=west, font=\small] at (#3+0.1,#1) {#4};
 }
-\begin{frame}{3.1 Tập luyện: trên máy nào, mất bao lâu?}
+\begin{frame}{3.1 Thời gian huấn luyện và phần cứng}
   \begin{columns}[T]
     \column{0.5\textwidth}\centering
     {\Large\textbf{8--16}}\\ ván chơi cùng lúc
@@ -206,7 +206,7 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 8
-\begin{frame}{3.2 Học chuyển giao: không tập lại từ đầu}
+\begin{frame}{3.2 Học chuyển giao từ màn 1-1}
   \centering
   \begin{tikzpicture}[>=Stealth, line width=1.1pt]
     \node (a) {\includegraphics[height=2.2cm]{frame_1-1}};
@@ -218,20 +218,20 @@
       \draw[->, xanh] (a.east) -- (\n.west);
       \node[right=1mm of \n, font=\small\bfseries] {\t};
     }
-    \node[font=\footnotesize, text=xanh] at ($(a.east)!0.5!(d.west)+(0,-0.85)$) {mang theo kinh nghiệm};
+    \node[font=\footnotesize, text=xanh] at ($(a.east)!0.5!(d.west)+(0,-0.85)$) {giữ lại trọng số mạng};
   \end{tikzpicture}
 
   \vspace{2mm}
   \begin{alertblock}{Lỗi đã gặp và cách sửa}
     \begin{itemize}\setlength{\itemsep}{1mm}
-      \item[\sai] Nạp lại bộ não cũ \ra máy tưởng ``đã tập xong'' \ra dừng ngay
-      \item[\dung] Chỉ lấy \textbf{bộ não}, còn \textbf{đồng hồ tập} thì đặt lại về 0
+      \item[\sai] Nạp lại cả số bước cũ (5 triệu) \ra chương trình coi như đã tập đủ, dừng ngay
+      \item[\dung] Chỉ nạp \textbf{trọng số mạng}, còn \textbf{số bước tập} đếm lại từ 0
     \end{itemize}
   \end{alertblock}
 \end{frame}
 
 % ------------------------------------------------------------------ 9
-\begin{frame}{3.3 Máy học nhanh hay chậm?}
+\begin{frame}{3.3 Tốc độ học ở ba màn 1-1, 1-2, 4-4}
   \centering
   \includegraphics[width=0.86\linewidth]{hoc-ba-man}
 
@@ -268,7 +268,7 @@
   \vspace{1mm}
   \begin{columns}[T]
     \column{0.48\textwidth}
-    \begin{alertblock}{Vì sao khó?}
+    \begin{alertblock}{Khó khăn}
       \small
       \begin{itemize}
         \item Bị phạt \textbf{quá muộn} \ra không biết sai ở đâu
@@ -276,7 +276,7 @@
       \end{itemize}
     \end{alertblock}
     \column{0.48\textwidth}
-    \begin{exampleblock}{Nhóm đã làm}
+    \begin{exampleblock}{Cách giải của nhóm}
       \small
       \begin{itemize}
         \item Thưởng \textbf{ngay} khi đứng đúng hành lang (chỉ lúc tập)
@@ -294,7 +294,7 @@
   \node at (#1,-0.6) {#7};
   \node[font=\small\bfseries] at (#1,-1.3) {#6};
 }
-\begin{frame}{4.1 Kết quả chấm điểm}
+\begin{frame}{4.1 Kết quả: bốn màn nộp đều vượt ngưỡng 0,8}
   \centering
   {\small Chấm theo cách cố định của đề: \textbf{20 ván} mỗi màn}
 
@@ -318,7 +318,7 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 12
-\begin{frame}{4.2 Thí nghiệm: nhìn gần hay nhìn xa?}
+\begin{frame}{4.2 Thí nghiệm: ảnh hưởng của $\gamma$ trên màn 1-1}
   \begin{columns}[T]
     \column{0.48\textwidth}\centering
     \textcolor{xanh}{$\gamma = 0{,}9$}\\ \small nhìn trước \textbf{khoảng 10 bước}
@@ -341,7 +341,7 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 13
-\begin{frame}{4.3 Vì sao Mario vẫn còn thua?}
+\begin{frame}{4.3 Phân tích các ván thua ở 1-1 và 1-2}
   \begin{columns}[T]
     \column{0.48\textwidth}\centering
     \includegraphics[height=3cm]{1-1_ep019_x1816}\\[1mm]
@@ -360,6 +360,78 @@
 \end{frame}
 
 % ------------------------------------------------------------------ 14
+\newcommand{\cach}[5]{%
+  \node[draw=#2, fill=#2!7, rounded corners=3pt, inner sep=5pt] at (#1,0) {%
+    \begin{minipage}[t][5cm][t]{3.3cm}\centering\vspace{0pt}
+    {\fontsize{22}{24}\selectfont\textcolor{#2}{#3}}\\[2mm]
+    {\small\textcolor{#2}{\textbf{#4}}}\\[2mm]
+    {\small #5}\end{minipage}};
+}
+\begin{frame}{4.4 Ba phương pháp giải mê cung 4-4}
+  \centering
+  \begin{tikzpicture}
+    \cach{0}{xanh}{\faMapSigns}{PPO + dẫn đường}{%
+      Định hình phần thưởng\\[2mm]
+      Thưởng ngay khi đứng \textbf{đúng hành lang}\\[2mm]
+      Nhóm phải tự đo luật của mê cung trước}
+    \cach{4.0}{cam}{\faSearch}{PPO + RND}{%
+      Khám phá theo độ mới lạ\\[2mm]
+      Thưởng thêm khi gặp \textbf{cảnh lạ}\\[2mm]
+      Không cần biết trước mê cung}
+    \cach{8.0}{xanhla}{\faSave}{Go-Explore}{%
+      Khám phá có lưu trạng thái\\[2mm]
+      \textbf{Quay lại} chỗ đã lưu rồi thử tiếp\\[2mm]
+      Sau đó tập từ gần đích lùi dần về đầu màn}
+  \end{tikzpicture}
+
+  \vspace{3mm}
+  {\small Điều kiện chấm \textbf{giống nhau}: chơi từ đầu màn, không có trợ giúp.}
+\end{frame}
+
+% ------------------------------------------------------------------ 15
+\begin{frame}{4.5 Tỉ lệ qua màn 4-4 của ba phương pháp}
+  \centering
+  \includegraphics[width=0.86\linewidth]{so-sanh-4-4}
+
+  \vspace{1mm}
+  \begin{itemize}\setlength{\itemsep}{1.5mm}
+    \item \textcolor{xanhla}{\textbf{Go-Explore}} đạt ngưỡng sớm nhất: khoảng \textbf{2,5 triệu} bước
+    \item \textcolor{xanh}{\textbf{PPO + dẫn đường}} đạt ngưỡng ở khoảng \textbf{3,3 triệu} bước
+    \item \textcolor{cam}{\textbf{PPO + RND}} luôn kẹt trước cổng thứ hai, không qua ván nào
+  \end{itemize}
+
+  \vspace{1mm}
+  {\footnotesize\textcolor{gray}{Mỗi điểm: 10 ván. Go-Explore còn cần 0,16 triệu bước tìm đường lúc đầu.}}
+\end{frame}
+
+% ------------------------------------------------------------------ 16
+\begin{frame}{4.6 Ưu điểm và hạn chế của từng phương pháp}
+  \centering
+  \renewcommand{\arraystretch}{1.45}\setlength{\tabcolsep}{4.5pt}
+  {\small
+  \begin{tabular}{@{}lccc@{}}
+    \hline
+    & \textcolor{xanh}{\textbf{PPO + dẫn đường}} & \textcolor{cam}{\textbf{PPO + RND}}
+      & \textcolor{xanhla}{\textbf{Go-Explore}} \\
+    \hline
+    Chấm 20 ván & \textbf{19/20} \dung & \textbf{0/20} \sai & \textbf{20/20} \dung \\
+    Số bước tập đến lúc chấm & 4,0 triệu & 20,4 triệu & 5,7 triệu \\
+    Cần biết trước luật mê cung & có & không & không \\
+    Cần lưu, nạp lại ván chơi & không & không & có \\
+    \hline
+  \end{tabular}}
+
+  \vspace{4mm}
+  \begin{exampleblock}{Nhận xét}
+    \begin{itemize}\setlength{\itemsep}{1mm}
+      \item 19/20 và 20/20: chênh 1 ván, coi như \textbf{ngang nhau}
+      \item Cách của nhóm: không cần lưu ván, nhưng chỉ hợp \textbf{riêng màn 4-4}
+      \item Go-Explore: \textbf{không cần luật của màn}, nhưng phải lưu được ván chơi
+    \end{itemize}
+  \end{exampleblock}
+\end{frame}
+
+% ------------------------------------------------------------------ 17
 \section{Kết luận}
 \begin{frame}{5. Kết luận}
   \begin{columns}[T]
@@ -368,7 +440,7 @@
       \begin{itemize}\setlength{\itemsep}{1.5mm}
         \item Tự viết PPO, qua \textbf{98/98} bài kiểm thử
         \item Qua cả \textbf{4 màn} (0,90 -- 0,95)
-        \item Giải được \textbf{mê cung 4-4}
+        \item Giải được \textbf{mê cung 4-4}, ngang Go-Explore
       \end{itemize}
     \end{exampleblock}
     \column{0.48\textwidth}
@@ -386,11 +458,12 @@
     \begin{itemize}
       \item Chạy lại nhiều lần để chắc kết quả
       \item Thử màn khó hơn (8-1 mới đạt 0,75)
+      \item Dùng Go-Explore cho mê cung khác, không cần đo luật riêng
     \end{itemize}
   \end{block}
 \end{frame}
 
-% ------------------------------------------------------------------ 15
+% ------------------------------------------------------------------ 18
 \begin{frame}
   \centering
   \vspace{1.2cm}
